@@ -1393,6 +1393,27 @@
       }
     },
     {
+      "name": "closed table rejects invitation revocation",
+      "actor": "organizer",
+      "request": {
+        "method": "DELETE",
+        "path": "/v1/tables/tbl-1/invitations/inv-1"
+      },
+      "expect": {
+        "status": 409,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "conflict",
+            "message": "The table is closed.",
+            "details": {
+              "reason": "table_closed"
+            }
+          }
+        }
+      }
+    },
+    {
       "name": "resolved game remains readable after table closure",
       "actor": "alice",
       "request": {
