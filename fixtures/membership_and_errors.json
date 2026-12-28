@@ -459,6 +459,7 @@
         "method": "POST",
         "path": "/v1/tables/tbl-2/games/game-4/actions",
         "body": {
+          "game_type": "rock_paper_scissors",
           "action": "choose",
           "choice": "lizard"
         }
@@ -481,7 +482,30 @@
         "method": "POST",
         "path": "/v1/tables/tbl-2/games/game-4/actions",
         "body": {
+          "game_type": "rock_paper_scissors",
           "action": "choose"
+        }
+      },
+      "expect": {
+        "status": 400,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "invalid_request",
+            "message": "The request body does not satisfy the schema."
+          }
+        }
+      }
+    },
+    {
+      "name": "missing game_type discriminator is rejected",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-2/games/game-4/actions",
+        "body": {
+          "action": "choose",
+          "choice": "rock"
         }
       },
       "expect": {

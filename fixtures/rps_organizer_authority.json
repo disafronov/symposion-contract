@@ -1,0 +1,494 @@
+{
+  "fixture_version": 1,
+  "kind": "scenario",
+  "description": "Organizer table authority is independent of game role: an organizer who is an observer cannot submit player actions but can reveal rock-paper-scissors choices atomically for all table members.",
+  "actors": {
+    "organizer": {
+      "participant_id": "pt-organizer",
+      "token": "tok-organizer"
+    },
+    "alice": {
+      "participant_id": "pt-alice",
+      "token": "tok-alice"
+    },
+    "bob": {
+      "participant_id": "pt-bob",
+      "token": "tok-bob"
+    }
+  },
+  "steps": [
+    {
+      "name": "organizer creates authority scenario table",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables"
+      },
+      "expect": {
+        "status": 201,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-3",
+          "status": "open",
+          "organizer_id": "pt-organizer",
+          "members": [
+            {
+              "participant_id": "pt-organizer",
+              "role": "organizer"
+            }
+          ],
+          "current_game_id": null
+        }
+      }
+    },
+    {
+      "name": "organizer creates invitation",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-3/invitations"
+      },
+      "expect": {
+        "status": 201,
+        "schema": "Invitation",
+        "body": {
+          "invitation_id": "inv-4",
+          "table_id": "tbl-3",
+          "token": "invite-token-4"
+        }
+      }
+    },
+    {
+      "name": "alice accepts invitation",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v1/invitations/accept",
+        "body_schema": "AcceptInvitationRequest",
+        "body": {
+          "token": "invite-token-4"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-3",
+          "status": "open",
+          "organizer_id": "pt-organizer",
+          "members": [
+            {
+              "participant_id": "pt-organizer",
+              "role": "organizer"
+            },
+            {
+              "participant_id": "pt-alice",
+              "role": "member"
+            }
+          ],
+          "current_game_id": null
+        }
+      }
+    },
+    {
+      "name": "bob accepts invitation",
+      "actor": "bob",
+      "request": {
+        "method": "POST",
+        "path": "/v1/invitations/accept",
+        "body_schema": "AcceptInvitationRequest",
+        "body": {
+          "token": "invite-token-4"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-3",
+          "status": "open",
+          "organizer_id": "pt-organizer",
+          "members": [
+            {
+              "participant_id": "pt-organizer",
+              "role": "organizer"
+            },
+            {
+              "participant_id": "pt-alice",
+              "role": "member"
+            },
+            {
+              "participant_id": "pt-bob",
+              "role": "member"
+            }
+          ],
+          "current_game_id": null
+        }
+      }
+    },
+    {
+      "name": "organizer opens game and remains observer",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-3/games",
+        "body_schema": "CreateGameRequest",
+        "body": {
+          "game_type": "rock_paper_scissors"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-5",
+          "table_id": "tbl-3",
+          "game_type": "rock_paper_scissors",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-organizer",
+            "role": "observer"
+          },
+          "players": []
+        }
+      }
+    },
+    {
+      "name": "alice joins as player",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-3/games/game-5/players"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-5",
+          "table_id": "tbl-3",
+          "game_type": "rock_paper_scissors",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-alice",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": false,
+              "choice": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "bob joins as player",
+      "actor": "bob",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-3/games/game-5/players"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-5",
+          "table_id": "tbl-3",
+          "game_type": "rock_paper_scissors",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-bob",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": false,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "submitted": false,
+              "choice": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "organizer starts game while remaining observer",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-3/games/game-5/start"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-5",
+          "table_id": "tbl-3",
+          "game_type": "rock_paper_scissors",
+          "status": "active",
+          "you": {
+            "participant_id": "pt-organizer",
+            "role": "observer"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": false,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "submitted": false,
+              "choice": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "organizer observer cannot submit player action",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-3/games/game-5/actions",
+        "body_schema": "GameActionRequest",
+        "body": {
+          "game_type": "rock_paper_scissors",
+          "action": "choose",
+          "choice": "rock"
+        }
+      },
+      "expect": {
+        "status": 403,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "not_a_player",
+            "message": "Only a game player may submit this action."
+          }
+        }
+      }
+    },
+    {
+      "name": "alice submits rock",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-3/games/game-5/actions",
+        "body_schema": "GameActionRequest",
+        "body": {
+          "game_type": "rock_paper_scissors",
+          "action": "choose",
+          "choice": "rock"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-5",
+          "table_id": "tbl-3",
+          "game_type": "rock_paper_scissors",
+          "status": "active",
+          "you": {
+            "participant_id": "pt-alice",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": "rock"
+            },
+            {
+              "participant_id": "pt-bob",
+              "submitted": false,
+              "choice": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "bob submits scissors",
+      "actor": "bob",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-3/games/game-5/actions",
+        "body_schema": "GameActionRequest",
+        "body": {
+          "game_type": "rock_paper_scissors",
+          "action": "choose",
+          "choice": "scissors"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-5",
+          "table_id": "tbl-3",
+          "game_type": "rock_paper_scissors",
+          "status": "active",
+          "you": {
+            "participant_id": "pt-bob",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "submitted": true,
+              "choice": "scissors"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "organizer observer sees no choices before reveal even when all submitted",
+      "actor": "organizer",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables/tbl-3/games/game-5"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-5",
+          "table_id": "tbl-3",
+          "game_type": "rock_paper_scissors",
+          "status": "active",
+          "you": {
+            "participant_id": "pt-organizer",
+            "role": "observer"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "submitted": true,
+              "choice": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "organizer reveals as table authority while observer",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-3/games/game-5/reveal"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-5",
+          "table_id": "tbl-3",
+          "game_type": "rock_paper_scissors",
+          "status": "completed",
+          "you": {
+            "participant_id": "pt-organizer",
+            "role": "observer"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": "rock"
+            },
+            {
+              "participant_id": "pt-bob",
+              "submitted": true,
+              "choice": "scissors"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "alice sees revealed choices",
+      "actor": "alice",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables/tbl-3/games/game-5"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-5",
+          "table_id": "tbl-3",
+          "game_type": "rock_paper_scissors",
+          "status": "completed",
+          "you": {
+            "participant_id": "pt-alice",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": "rock"
+            },
+            {
+              "participant_id": "pt-bob",
+              "submitted": true,
+              "choice": "scissors"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "bob sees revealed choices",
+      "actor": "bob",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables/tbl-3/games/game-5"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-5",
+          "table_id": "tbl-3",
+          "game_type": "rock_paper_scissors",
+          "status": "completed",
+          "you": {
+            "participant_id": "pt-bob",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": "rock"
+            },
+            {
+              "participant_id": "pt-bob",
+              "submitted": true,
+              "choice": "scissors"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

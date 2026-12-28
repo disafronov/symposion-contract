@@ -2,7 +2,15 @@
 
 This document is the normative human-readable specification of the first interoperable Symposion wire protocol. The machine-readable schema is [`openapi.json`](openapi.json); executable validation fixtures live in [`../fixtures/`](../fixtures/) and are checked by [`../scripts/validate_fixtures.py`](../scripts/validate_fixtures.py).
 
-The protocol is intentionally small. It defines the provider-independent identity boundary, organizer-controlled game-independent table lifecycle, invitations, membership, game selection and start, player actions, explicit organizer reveal, recipient-specific state, reconnect and repeat play, errors, authorization and compatibility for the rock-paper-scissors reference scenario. Implementation details such as languages, persistence and deployment configuration remain outside this contract.
+The contract separates three layers:
+
+1. The **table contract** defines identity boundaries, organizer authority, membership, invitations and table lifetime.
+2. The **generic game-session contract** defines game identity and type, participation and the shared lifecycle without game-specific fields.
+3. The **game-type-specific contract** defines actions, state, visibility and game-specific operations. Rock-paper-scissors is the reference game type and the only game type defined in v1.
+
+Adding a game type extends the explicit `game_type` discriminator and game-specific schemas without changing table semantics, existing rock-paper-scissors semantics or mandatory fields of generic session and player schemas. The protocol remains intentionally small: it does not define a universal game engine.
+
+The protocol defines the provider-independent identity boundary, organizer-controlled game-independent table lifecycle, invitations, membership, game selection and generic session lifecycle, game-type-specific state and actions, recipient-specific rock-paper-scissors visibility, explicit organizer reveal, reconnect and repeat play, errors, authorization and compatibility. Implementation details such as languages, persistence and deployment configuration remain outside this contract.
 
 ## Transport and schema
 
@@ -14,6 +22,7 @@ The protocol is intentionally small. It defines the provider-independent identit
 - Success responses are plain resource objects without a custom envelope. Error responses use the single envelope described under [Errors](#errors).
 - All identifiers and tokens are opaque strings. Clients must not parse them or infer ordering, provider identity or permissions from them.
 - Unknown JSON object fields must be ignored by clients and servers. Object field order is not significant.
+- Game-type-specific views and action requests use the explicit `game_type` discriminator. Generic table and game-session schemas contain no mandatory game-type-specific fields.
 
 ## Identity boundary
 
@@ -29,16 +38,23 @@ All domain resources use a server-assigned, provider-independent `participant_id
 
 ## Authorization model
 
+The contract explicitly separates table authority from game participation role.
+
 Table roles:
 
 - `organizer`: the authenticated principal that created the table. The organizer is also a member of the table. There is exactly one organizer.
 - `member`: any other authenticated principal that joined through an invitation.
 
-Organizer-only operations: create, list and revoke invitations; close the table; remove another member; create, start, reveal and cancel games. Table management permissions never alter game rules, player choices, reveal visibility or outcomes; the server does not calculate winners or outcomes.
+Table authority covers organizer-only operations: create, list and revoke invitations; close the table; remove another member; create, start and cancel games; and any organizer-only operation defined by a game type (for rock-paper-scissors, reveal). Table authority is independent of a game session role. An organizer who is an observer of a game retains organizer table authority for that game, including the rock-paper-scissors reveal operation. Table authority never grants game player privileges and never alters game rules, player choices, visibility or outcomes. The server does not calculate winners or outcomes.
 
-Member operations: read table state, list and read games, accept invitations, join an open game as a player, leave the table and receive recipient-specific game state. The organizer may join game sessions and play under exactly the same game rules as other members; the organizer may still perform organizer-only operations such as revealing choices.
+Member operations: read table state, list and read games, accept invitations, join an open game as a player, leave the table, receive recipient-specific state and submit game-type actions for games in which they are a player.
 
-Within a game session, `player` is a table member admitted to that game under its rules, and `observer` is any other table member. Observers may read recipient-specific state allowed by visibility rules but cannot submit game actions or reveal choices.
+Within a game session:
+
+- `player`: a table member admitted to that game under the game type's participation rules. Player role permits game-type-defined player actions and recipient state for that player.
+- `observer`: any other table member, including the organizer when the organizer has not joined as a player. Observers may read recipient-specific state allowed by the game type's visibility rules, but non-organizer observers cannot submit game actions or invoke organizer-only operations. A player who is not the organizer also cannot invoke organizer-only operations.
+
+Thus organizer authority is checked from table role, while permission to perform player actions is checked from game role. An organizer who is an observer may reveal rock-paper-scissors choices but cannot submit a rock-paper-scissors choice.
 
 For requests targeting an existing resource, servers check authentication first (`401`), then resource existence (`404`), then table membership and role (`403`), then payload validation (`400`), then lifecycle state conflicts (`409`). Requests without an identified resource or with an unparseable body may be rejected with `400 invalid_request`.
 
@@ -84,47 +100,66 @@ Invitations are reusable until revoked or the table closes; version 1 defines no
 
 ## Game sessions
 
-A game session is a game instance within a table. Its table-independent fields are `game_id`, `table_id`, `game_type`, `status`, `players` and, for rock-paper-scissors, submitted choices under the recipient visibility rules. Game-specific actions are defined by `game_type`.
+A game session is a game instance within a table. Its generic fields are:
 
-At most one non-terminal (`open` or `active`) game session may exist per table. `TableView.current_game_id` identifies it. Terminal statuses are `revealed` and `cancelled`. Repeat play creates a new game session at the same table; the table is not recreated.
+- `game_id`: opaque game identifier.
+- `table_id`: owning table identifier.
+- `game_type`: open game-type discriminator identifier.
+- `status`: generic session lifecycle status.
+- `you`: requester's `participant_id` and game `role` (`player` or `observer`).
+- `players`: participants in join order, each with at least `participant_id`. Game types add game-specific state through game-specific player and session schemas.
 
-Lifecycle and operations:
+Generic `GameStatus` values are:
 
-1. `POST /v1/tables/{table_id}/games` by the organizer with `{"game_type":"rock_paper_scissors"}` creates an `open` game session and returns the organizer's `GameView` as an observer. An unknown or unsupported `game_type` returns `400 invalid_request`. An existing open or active game returns `409 conflict` with reason `game_in_progress`.
-2. `POST /v1/tables/{table_id}/games/{game_id}/players` by a table member joins the member as a player while the game is `open`. Joining as an existing player is idempotent. If the game is not `open`, it returns `409 conflict` with reason `game_state_invalid`. There is no maximum player count for rock-paper-scissors. The organizer joins on equal terms.
-3. `POST /v1/tables/{table_id}/games/{game_id}/start` by the organizer transitions `open` to `active` when the game type's participation requirement is satisfied. Rock-paper-scissors requires at least two players with no fixed maximum; fewer than two players return `409 conflict` with reason `not_enough_players`. A non-open game returns `game_state_invalid`.
-4. `POST /v1/tables/{table_id}/games/{game_id}/actions` submits a game action as defined by the game type. Submission does not automatically reveal choices or complete the game; the game remains `active` even after every player has submitted.
-5. `POST /v1/tables/{table_id}/games/{game_id}/reveal` by the organizer transitions `active` to terminal `revealed` in one atomic state transition. It requires every current player to have submitted; otherwise it returns `409 conflict` with reason `not_all_submitted`. Reveal from a non-active game returns `game_state_invalid`. Once revealed, all submitted choices are visible to all authorized table members simultaneously and the server calculates no winner or outcome.
-6. `POST /v1/tables/{table_id}/games/{game_id}/cancel` by the organizer transitions `open` or `active` to terminal `cancelled`. Cancelling a revealed or cancelled game returns `409 conflict` with reason `game_state_invalid`. Cancellation reveals no hidden choices.
-7. `GET /v1/tables/{table_id}/games` by a member lists game summaries in creation order without hidden choices. `GET /v1/tables/{table_id}/games/{game_id}` returns the recipient-specific `GameView` for the requester, including for terminal games.
+- `open`: created and accepting players.
+- `active`: started; game-type actions may be submitted according to the game type contract.
+- `completed`: terminal normal completion defined by the game type.
+- `cancelled`: terminal cancellation by the organizer; reveals no hidden choices or private state.
+
+Game types map their semantics to these generic statuses and must not add RPS-specific fields or statuses to the generic session contract. At most one non-terminal (`open` or `active`) game session may exist per table. `TableView.current_game_id` identifies it. Terminal statuses are `completed` and `cancelled`. Repeat play creates a new game session at the same table; the table is not recreated.
+
+Generic lifecycle and operations:
+
+1. `POST /v1/tables/{table_id}/games` by the organizer with `{"game_type":"<game-type>"}` creates an `open` game session and returns the organizer's discriminated `GameView` as an observer. An unknown or unsupported `game_type` returns `400 invalid_request`. An existing open or active game returns `409 conflict` with reason `game_in_progress`.
+2. `POST /v1/tables/{table_id}/games/{game_id}/players` by a table member joins the member as a player while the game is `open`. Joining as an existing player is idempotent. If the game is not `open`, it returns `409 conflict` with reason `game_state_invalid`. Participation limits are defined by the game type. The organizer joins on equal terms.
+3. `POST /v1/tables/{table_id}/games/{game_id}/start` by the organizer transitions `open` to `active` when the game type's participation requirement is satisfied; otherwise it returns `409 conflict` with reason `not_enough_players` or another documented game-specific condition. A non-open game returns `game_state_invalid`.
+4. `POST /v1/tables/{table_id}/games/{game_id}/actions` submits a game-type-specific action. The request body is discriminated by `game_type` and its action semantics, locking and effects are defined by the game-type section. Submission never completes the game unless the game type explicitly defines that transition; for rock-paper-scissors it never completes the game.
+5. `POST /v1/tables/{table_id}/games/{game_id}/cancel` by the organizer transitions `open` or `active` to terminal `cancelled`. Cancelling a terminal game returns `409 conflict` with reason `game_state_invalid`. Cancellation reveals no hidden choices or game-type-specific private state.
+6. `GET /v1/tables/{table_id}/games` by a member lists generic game summaries in creation order without game-type-specific recipient state. `GET /v1/tables/{table_id}/games/{game_id}` returns the recipient-specific discriminated `GameView` for the requester, including for terminal games.
+
+The explicit `game_type` discriminator selects the game-type-specific `GameView` schema. The contract includes a generic fallback view for unknown future game types containing only generic session fields, so clients can handle future game types safely.
 
 ## Recipient-specific state and visibility
 
-`GameView` contains `you` (`participant_id` and `role` of the requester), `players` in join order and `status`. It has no winner or outcome field. The server filters every response for the authenticated recipient:
+`GameView` is discriminated by `game_type`. Its generic part contains `you` (`participant_id` and `role` of the requester), `players` in join order and generic `status`. It has no winner or outcome field. Game-type-specific schemas add game-specific player and session fields and define their visibility rules.
+
+The server filters every response for the authenticated recipient according to the game-type visibility rules. The server must never include another value, choice or state in any response, error, summary or header to a recipient who is not entitled to it. Content may differ per recipient. Atomic transitions defined by a game type commit once so no recipient observes a partial state.
+
+## Rock-paper-scissors game type
+
+`game_type` value: `rock_paper_scissors`.
+
+`RpsGameView` extends the generic game session and `RpsPlayerView` extends the generic player entry with `submitted` and `choice`. The generic `completed` status is the revealed terminal state for rock-paper-scissors.
+
+- Participation: two or more table members join as players; there is no maximum player count. The organizer may be one of them and participates under the same rules, or may remain an observer with organizer table authority. Other table members are observers.
+- Action request body: `{"game_type":"rock_paper_scissors","action":"choose","choice":"rock"|"paper"|"scissors"}`. The request uses the explicit `game_type` discriminator.
+- Only a current player in an `active` game may submit an action. A table member who is not a player returns `403 not_a_player`, including the organizer when the organizer is an observer. A non-member returns `403 not_a_member`. A non-active game returns `409 game_state_invalid`.
+- The first accepted choice for each player is locked for the game. Resubmitting the same choice is idempotent and returns the current view with `200`. Resubmitting a different choice returns `409 conflict` with reason `choice_locked`.
+- Submission never reveals choices automatically and does not complete the game. All players may submit while the game remains `active` and every choice remains private to its owner and hidden from other recipients.
+- Reveal: `POST /v1/tables/{table_id}/games/{game_id}/reveal` is an RPS-specific organizer operation. It checks organizer table authority, not game player role. Only the organizer may reveal, whether the organizer is a player or an observer; any non-organizer table member, whether player or observer, returns `403 not_organizer`; a non-member returns `403 not_a_member`. It requires the game to be `active` and every current player to have submitted; otherwise it returns `409 conflict` with reason `not_all_submitted` or `game_state_invalid`.
+- Reveal atomically transitions the game from `active` to terminal `completed` in one state transition so all submitted choices become visible to all authorized table members simultaneously, including observers and an observing organizer. The server records the submitted rock, paper or scissors values. It does not calculate winners, rankings, draws or any other outcome.
+- Rock-paper-scissors is free for organizers and participants, including table provisioning. This protocol defines no payment, sponsorship or advertising fields or endpoints, and deployments must not restrict rock-paper-scissors tables or gameplay through such policies.
+
+Rock-paper-scissors visibility:
 
 | Game status | `submitted` | `choice` |
 | --- | --- | --- |
 | `open` | `false` for all | `null` for all |
 | `active` | visible for all players | non-null only on the requester's own player entry after submission; `null` for every other player entry and for observers |
-| `revealed` | `true` for all players | revealed for all players to all authorized table members, including observers |
+| `completed` | `true` for all players | revealed for all players to all authorized table members, including observers |
 | `cancelled` | visible for all players | non-null only on the requester's own player entry if submitted; `null` for other entries and observers |
 
-The server must never include another player's choice in any response, error, game summary or header to a recipient who is not entitled to it. In particular, a player must not learn another player's choice before explicit reveal, including when all players have already submitted. `submitted` may be visible without revealing the choice.
-
-Reveal is atomic for all authorized table members: the transition from `active` to `revealed` commits once and no recipient observes a partially revealed state. Clients discover the revealed state by fetching the game view; no server push channel is required.
-
-## Rock-paper-scissors
-
-`game_type` value: `rock_paper_scissors`.
-
-- Participation: two or more table members join as players; there is no maximum player count. The organizer may be one of them and participates under the same rules. Other table members are observers.
-- Action request body: `{"action":"choose","choice":"rock"|"paper"|"scissors"}`.
-- Only a current player in an `active` game may submit an action. A table member who is not a player returns `403 not_a_player`. A non-member returns `403 not_a_member`. A non-active game returns `409 game_state_invalid`.
-- The first accepted choice for each player is locked for the game. Resubmitting the same choice is idempotent and returns the current view with `200`. Resubmitting a different choice returns `409 conflict` with reason `choice_locked`.
-- Submission never reveals choices automatically and does not complete the game. All players may submit while the game remains `active` and every choice remains private to its owner and hidden from other recipients.
-- Only the organizer may reveal (`POST /v1/tables/{table_id}/games/{game_id}/reveal`), and only when the game is `active` and every current player has submitted. The reveal atomically makes all submitted choices visible to all authorized table members.
-- The server records the submitted rock, paper or scissors values. It does not calculate winners, rankings, draws or any other outcome.
-- Rock-paper-scissors is free for organizers and participants, including table provisioning. This protocol defines no payment, sponsorship or advertising fields or endpoints, and deployments must not restrict rock-paper-scissors tables or gameplay through such policies.
+In particular, a player must not learn another player's choice before explicit reveal, including when all players have already submitted. `submitted` may be visible without revealing the choice. Cancellation reveals no hidden choices. Reveal is atomic for all authorized table members: the transition from `active` to `completed` commits once and no recipient observes a partially revealed state. Clients discover the revealed state by fetching the game view; no server push channel is required.
 
 ## Errors
 
@@ -144,6 +179,10 @@ Error responses use:
 
 `message` is non-normative diagnostic text. Clients must branch on HTTP status, `error.code` and, for conflicts, `error.details.reason`.
 
+`error.code` and `error.details.reason` are open extensible identifier sets. The OpenAPI schemas accept any string matching `^[a-z][a-z0-9_]*$` and document known values; future compatible releases may add codes and reasons without changing existing meanings. Clients must handle unknown codes and reasons safely without misinterpreting them as known success or known conflicts. Whenever `error.code` is `conflict` (HTTP 409), `error.details.reason` is required; the schema enforces this requirement. Unknown detail objects or fields must be ignored.
+
+Known error codes:
+
 | HTTP | `error.code` | Meaning |
 | --- | --- | --- |
 | 400 | `invalid_request` | Malformed JSON, schema violation, unsupported or invalid value or action. |
@@ -154,7 +193,7 @@ Error responses use:
 | 404 | `not_found` | Unknown table, game, invitation, member or invitation token. |
 | 409 | `conflict` | Request conflicts with current state; `error.details.reason` is required. |
 
-Conflict reasons (`error.details.reason`):
+Known conflict reasons (`error.details.reason`):
 
 | Reason | Meaning |
 | --- | --- |
@@ -187,19 +226,22 @@ Error responses must not disclose state or hidden choices to recipients not auth
 
 Compatibility rules within wire major version 1:
 
-- Contract releases are backward compatible within the major version: optional response fields, new endpoints, new game types, new actions and new error codes may be added.
+- Contract releases are backward compatible within the major version: optional response fields, new endpoints, new game types, new actions and new error codes or conflict reasons may be added.
 - Existing field meanings, required fields, HTTP statuses, error codes, conflict reasons, player-count minimum and rock-paper-scissors visibility and reveal semantics do not change.
-- Clients and servers ignore unknown object fields and treat unknown error codes and future game types safely without corrupting known behavior.
+- Adding a game type extends the `game_type` discriminator mapping and adds game-specific schemas and actions; it must not change table semantics, existing rock-paper-scissors semantics or add mandatory game-type-specific fields to generic session and player schemas.
+- Error code and conflict reason identifiers are open extensible sets accepted by the schemas; clients must handle unknown codes and reasons safely using HTTP status and known semantics.
+- Clients and servers ignore unknown object fields and treat unknown error codes, conflict reasons and future game types safely without corrupting known behavior. Unknown future game types validate against the generic fallback game view containing only generic session fields.
 - Breaking changes require a new wire major version (`/v2`) and a new contract major release.
 
 The contract repository publishes version tags and GitHub Releases through the existing semantic release workflow. Server and client consumers pin an exact contract release independently; they coordinate through the wire major version and do not need to consume the same contract patch or minor release.
 
 ## Executable validation fixtures
 
-Fixtures are JSON data consumed by [`../scripts/validate_fixtures.py`](../scripts/validate_fixtures.py), which validates every request and response payload against the OpenAPI component schemas and checks protocol invariants:
+Fixtures are JSON data consumed by [`../scripts/validate_fixtures.py`](../scripts/validate_fixtures.py), which validates every request and response payload against the OpenAPI component schemas, verifies the table/game-session/game-type schema separation and open error compatibility, and checks protocol invariants:
 
 - [`../fixtures/rps_lifecycle.json`](../fixtures/rps_lifecycle.json): table creation, invitation, joining, game selection and start with three or more players, hidden-choice checks for players and observers, all players submitted without reveal, rejection of unauthorized reveal, atomic explicit organizer reveal to all members, reconnection via repeated state fetch and repeat play at the same table.
 - [`../fixtures/membership_and_errors.json`](../fixtures/membership_and_errors.json): invitation revocation, membership leave and removal rules, minimum player requirement, active game restrictions, invalid input, unsupported game type and unknown resources.
+- [`../fixtures/rps_organizer_authority.json`](../fixtures/rps_organizer_authority.json): organizer table authority independent of game role, including organizer-as-observer rejection of player actions and organizer-as-observer atomic reveal.
 
 Run the validation script from the repository root:
 
@@ -207,4 +249,4 @@ Run the validation script from the repository root:
 python3 scripts/validate_fixtures.py
 ```
 
-The script exits non-zero if schemas, fixture payloads, hidden-choice visibility, reveal rules, reconnect, repeat play or required coverage checks fail.
+The script exits non-zero if schemas, fixture payloads, structural layer separation, unknown-error compatibility, hidden-choice visibility, reveal rules, reconnect, repeat play or required coverage checks fail.

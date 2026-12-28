@@ -3,7 +3,7 @@
   "info": {
     "title": "Symposion wire protocol",
     "version": "1.0.0",
-    "description": "Machine-readable first interoperable Symposion wire contract. Normative semantics are in protocol/PROTOCOL.md."
+    "description": "Machine-readable first interoperable Symposion wire contract. It separates the table contract, the generic game-session contract and game-type-specific contracts such as rock-paper-scissors. Normative semantics are in protocol/PROTOCOL.md."
   },
   "servers": [
     {
@@ -22,11 +22,15 @@
     },
     {
       "name": "tables",
-      "description": "Organizer-controlled game-independent table lifecycle and membership."
+      "description": "Organizer-controlled game-independent table lifecycle, invitations and membership."
     },
     {
       "name": "games",
-      "description": "Game sessions, player actions and recipient-specific state."
+      "description": "Generic game-session lifecycle, participation and game-type discriminator routing."
+    },
+    {
+      "name": "rps",
+      "description": "Rock-paper-scissors game-type contract: actions, state, visibility and organizer reveal."
     }
   ],
   "paths": {
@@ -343,7 +347,7 @@
         ],
         "operationId": "listGames",
         "summary": "List game sessions at a table",
-        "description": "Member-only. Returns game summaries in creation order without hidden choices.",
+        "description": "Member-only. Returns game summaries in creation order without game-type-specific recipient state.",
         "responses": {
           "200": {
             "description": "Game summaries.",
@@ -372,7 +376,7 @@
         ],
         "operationId": "createGame",
         "summary": "Select and open a game session",
-        "description": "Organizer-only. The requester is an observer of the new game until joining as a player. At most one open or active game may exist per table.",
+        "description": "Organizer-only. The requester is an observer of the new game until joining as a player. At most one open or active game may exist per table. The response uses the game_type discriminator to select a game-type-specific view schema.",
         "requestBody": {
           "required": true,
           "content": {
@@ -427,7 +431,7 @@
         ],
         "operationId": "getGame",
         "summary": "Read recipient-specific game state",
-        "description": "Member-only. The response is filtered for the authenticated recipient; hidden choices are never exposed before explicit reveal.",
+        "description": "Member-only. The response is filtered for the authenticated recipient according to game-type visibility rules. The game_type discriminator selects the game-type-specific view schema.",
         "responses": {
           "200": {
             "description": "Recipient-specific game view.",
@@ -466,7 +470,7 @@
         ],
         "operationId": "joinGame",
         "summary": "Join an open game as a player",
-        "description": "Member-only. Joining is idempotent for an existing player. Organizers join on equal terms with other members.",
+        "description": "Member-only. Joining is idempotent for an existing player. Organizers join on equal terms with other members. A member who is not a player of the game is an observer.",
         "responses": {
           "200": {
             "description": "Game view after joining.",
@@ -508,7 +512,7 @@
         ],
         "operationId": "startGame",
         "summary": "Start an open game",
-        "description": "Organizer-only. Requires the game type participation requirement to be satisfied; rock-paper-scissors requires at least two players and has no maximum.",
+        "description": "Organizer-only. Requires the participation requirement defined by the game type to be satisfied; for example rock-paper-scissors requires at least two players and has no maximum.",
         "responses": {
           "200": {
             "description": "Active game view.",
@@ -550,13 +554,13 @@
         ],
         "operationId": "submitGameAction",
         "summary": "Submit a game action",
-        "description": "Player-only. For rock-paper-scissors the only action is choose. The first accepted choice is locked; resubmitting the same choice is idempotent and a different choice returns 409 choice_locked. Submission never reveals choices or completes the game; the organizer reveals separately when all players have submitted.",
+        "description": "Player-only. Submits a game-type-specific action using a request body discriminated by game_type. For rock-paper-scissors the only action is choose; the first accepted choice is locked, resubmitting the same choice is idempotent, a different choice returns 409 choice_locked, and submission never reveals choices or completes the game.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RpsActionRequest"
+                "$ref": "#/components/schemas/GameActionRequest"
               }
             }
           }
@@ -601,18 +605,18 @@
       ],
       "post": {
         "tags": [
-          "games"
+          "rps"
         ],
-        "operationId": "revealGame",
-        "summary": "Reveal submitted choices atomically",
-        "description": "Organizer-only. Requires an active game in which every current player has submitted. Atomically transitions to terminal revealed so all authorized table members can see every choice; no winner or outcome is calculated.",
+        "operationId": "revealRpsGame",
+        "summary": "Reveal rock-paper-scissors choices atomically",
+        "description": "Rock-paper-scissors-specific organizer operation. Uses organizer table authority regardless of whether the organizer is a player or an observer of the game. Requires an active game in which every current player has submitted. Atomically transitions the game to terminal completed so all authorized table members can see every submitted choice; no winner or outcome is calculated. Non-organizer members, including players, receive 403 not_organizer.",
         "responses": {
           "200": {
-            "description": "Revealed game view for the requester.",
+            "description": "Revealed rock-paper-scissors game view for the requester.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GameView"
+                  "$ref": "#/components/schemas/RpsGameView"
                 }
               }
             }
@@ -647,7 +651,7 @@
         ],
         "operationId": "cancelGame",
         "summary": "Cancel an open or active game",
-        "description": "Organizer-only. Cancelling is terminal and reveals no hidden choices.",
+        "description": "Organizer-only. Cancelling is terminal and reveals no hidden choices or game-type-specific private state.",
         "responses": {
           "200": {
             "description": "Cancelled game view.",
@@ -886,25 +890,24 @@
           }
         }
       },
-      "CreateGameRequest": {
-        "type": "object",
-        "required": [
-          "game_type"
+      "GameType": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[a-z][a-z0-9_]*$",
+        "x-known-values": [
+          "rock_paper_scissors"
         ],
-        "properties": {
-          "game_type": {
-            "$ref": "#/components/schemas/Identifier"
-          }
-        }
+        "description": "Opaque game-type discriminator identifier. Known v1 value is rock_paper_scissors; future compatible releases may add game types with the same identifier shape. Clients must handle unknown game types safely."
       },
       "GameStatus": {
         "type": "string",
         "enum": [
           "open",
           "active",
-          "revealed",
+          "completed",
           "cancelled"
-        ]
+        ],
+        "description": "Generic game-session lifecycle status. open accepts players, active may accept game actions, completed is terminal normal completion defined by the game type, and cancelled is terminal organizer cancellation. Game types map their semantics to these generic statuses without adding RPS-specific statuses."
       },
       "GameRole": {
         "type": "string",
@@ -912,44 +915,6 @@
           "player",
           "observer"
         ]
-      },
-      "Choice": {
-        "type": "string",
-        "enum": [
-          "rock",
-          "paper",
-          "scissors"
-        ]
-      },
-      "NullableChoice": {
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/Choice"
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
-      "PlayerView": {
-        "type": "object",
-        "required": [
-          "participant_id",
-          "submitted",
-          "choice"
-        ],
-        "properties": {
-          "participant_id": {
-            "$ref": "#/components/schemas/Identifier"
-          },
-          "submitted": {
-            "type": "boolean"
-          },
-          "choice": {
-            "$ref": "#/components/schemas/NullableChoice",
-            "description": "Null unless visible to the recipient under the visibility rules."
-          }
-        }
       },
       "YouView": {
         "type": "object",
@@ -966,7 +931,19 @@
           }
         }
       },
-      "GameView": {
+      "PlayerView": {
+        "type": "object",
+        "required": [
+          "participant_id"
+        ],
+        "properties": {
+          "participant_id": {
+            "$ref": "#/components/schemas/Identifier"
+          }
+        },
+        "description": "Generic game participant entry. Game-type-specific player fields are added by game-specific player schemas and are never mandatory in this generic schema."
+      },
+      "GameSessionView": {
         "type": "object",
         "required": [
           "game_id",
@@ -984,7 +961,7 @@
             "$ref": "#/components/schemas/Identifier"
           },
           "game_type": {
-            "$ref": "#/components/schemas/Identifier"
+            "$ref": "#/components/schemas/GameType"
           },
           "status": {
             "$ref": "#/components/schemas/GameStatus"
@@ -997,6 +974,111 @@
             "items": {
               "$ref": "#/components/schemas/PlayerView"
             }
+          }
+        },
+        "description": "Generic game-session contract fields: identity, game type, generic lifecycle, participation and requester role. Contains no game-type-specific required fields."
+      },
+      "GenericGameView": {
+        "description": "Fallback view for future or unknown game types. It contains only the generic game-session fields so clients can handle unknown game types safely; adding a game type extends the discriminators without changing generic table or session schemas.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/GameSessionView"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "game_type": {
+                "not": {
+                  "const": "rock_paper_scissors"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "RpsChoice": {
+        "type": "string",
+        "enum": [
+          "rock",
+          "paper",
+          "scissors"
+        ],
+        "description": "Rock-paper-scissors choice value."
+      },
+      "NullableRpsChoice": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/RpsChoice"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "RpsPlayerView": {
+        "description": "Rock-paper-scissors player state extending the generic player entry with submission and recipient-visibility-filtered choice.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PlayerView"
+          },
+          {
+            "type": "object",
+            "required": [
+              "submitted",
+              "choice"
+            ],
+            "properties": {
+              "submitted": {
+                "type": "boolean"
+              },
+              "choice": {
+                "$ref": "#/components/schemas/NullableRpsChoice",
+                "description": "Null unless visible to the recipient under the rock-paper-scissors visibility rules."
+              }
+            }
+          }
+        ]
+      },
+      "RpsGameView": {
+        "description": "Rock-paper-scissors game view selected by the game_type discriminator. Extends the generic game session with RPS player fields; generic completed status is the revealed state for RPS.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/GameSessionView"
+          },
+          {
+            "type": "object",
+            "required": [
+              "game_type",
+              "players"
+            ],
+            "properties": {
+              "game_type": {
+                "const": "rock_paper_scissors"
+              },
+              "players": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RpsPlayerView"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "GameView": {
+        "description": "Recipient-specific game view. The explicit game_type discriminator selects the game-type-specific schema; unknown future game types use the generic fallback view.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/RpsGameView"
+          },
+          {
+            "$ref": "#/components/schemas/GenericGameView"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "game_type",
+          "mapping": {
+            "rock_paper_scissors": "#/components/schemas/RpsGameView"
           }
         }
       },
@@ -1013,7 +1095,7 @@
             "$ref": "#/components/schemas/Identifier"
           },
           "game_type": {
-            "$ref": "#/components/schemas/Identifier"
+            "$ref": "#/components/schemas/GameType"
           },
           "status": {
             "$ref": "#/components/schemas/GameStatus"
@@ -1024,7 +1106,8 @@
               "$ref": "#/components/schemas/Identifier"
             }
           }
-        }
+        },
+        "description": "Generic game summary without game-type-specific recipient state."
       },
       "GameList": {
         "type": "object",
@@ -1041,13 +1124,28 @@
           }
         }
       },
+      "CreateGameRequest": {
+        "type": "object",
+        "required": [
+          "game_type"
+        ],
+        "properties": {
+          "game_type": {
+            "$ref": "#/components/schemas/GameType"
+          }
+        }
+      },
       "RpsActionRequest": {
         "type": "object",
         "required": [
+          "game_type",
           "action",
           "choice"
         ],
         "properties": {
+          "game_type": {
+            "const": "rock_paper_scissors"
+          },
           "action": {
             "type": "string",
             "enum": [
@@ -1055,13 +1153,30 @@
             ]
           },
           "choice": {
-            "$ref": "#/components/schemas/Choice"
+            "$ref": "#/components/schemas/RpsChoice"
+          }
+        },
+        "description": "Rock-paper-scissors action request. game_type is the explicit game-type discriminator."
+      },
+      "GameActionRequest": {
+        "description": "Game action request selected by the explicit game_type discriminator. Future game types extend this union without changing existing RPS schemas.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/RpsActionRequest"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "game_type",
+          "mapping": {
+            "rock_paper_scissors": "#/components/schemas/RpsActionRequest"
           }
         }
       },
       "ErrorCode": {
         "type": "string",
-        "enum": [
+        "minLength": 1,
+        "pattern": "^[a-z][a-z0-9_]*$",
+        "x-known-values": [
           "invalid_request",
           "unauthenticated",
           "not_a_member",
@@ -1069,11 +1184,14 @@
           "not_a_player",
           "not_found",
           "conflict"
-        ]
+        ],
+        "description": "Extensible error code identifier. Known v1 values are listed in x-known-values; future compatible releases may add codes matching this pattern. Clients must handle unknown codes safely using HTTP status and known semantics."
       },
       "ConflictReason": {
         "type": "string",
-        "enum": [
+        "minLength": 1,
+        "pattern": "^[a-z][a-z0-9_]*$",
+        "x-known-values": [
           "table_closed",
           "game_in_progress",
           "game_state_invalid",
@@ -1082,15 +1200,18 @@
           "choice_locked",
           "active_game_member",
           "organizer_must_close"
-        ]
+        ],
+        "description": "Extensible conflict reason identifier. Required in error.details.reason whenever error.code is conflict. Known v1 values are listed in x-known-values; future compatible releases may add reasons matching this pattern and clients must handle unknown reasons safely."
       },
       "ErrorDetails": {
         "type": "object",
         "properties": {
           "reason": {
-            "$ref": "#/components/schemas/ConflictReason"
+            "$ref": "#/components/schemas/ConflictReason",
+            "description": "Required when error.code is conflict; may be any future-compatible reason identifier otherwise left open for additive details."
           }
-        }
+        },
+        "description": "Additive error details. Unknown detail fields must be ignored by clients."
       },
       "ErrorObject": {
         "type": "object",
@@ -1109,7 +1230,33 @@
           "details": {
             "$ref": "#/components/schemas/ErrorDetails"
           }
-        }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "code": {
+                  "const": "conflict"
+                }
+              },
+              "required": [
+                "code"
+              ]
+            },
+            "then": {
+              "required": [
+                "details"
+              ],
+              "properties": {
+                "details": {
+                  "required": [
+                    "reason"
+                  ]
+                }
+              }
+            }
+          }
+        ]
       },
       "ErrorEnvelope": {
         "type": "object",
@@ -1142,7 +1289,7 @@
             "type": "array",
             "minItems": 1,
             "items": {
-              "$ref": "#/components/schemas/Identifier"
+              "$ref": "#/components/schemas/GameType"
             }
           }
         }
