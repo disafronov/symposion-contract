@@ -1,0 +1,1156 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Symposion wire protocol",
+    "version": "1.0.0",
+    "description": "Machine-readable first interoperable Symposion wire contract. Normative semantics are in protocol/PROTOCOL.md."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "meta",
+      "description": "Protocol discovery and compatibility."
+    },
+    {
+      "name": "tables",
+      "description": "Organizer-controlled game-independent table lifecycle and membership."
+    },
+    {
+      "name": "games",
+      "description": "Game sessions, player actions and recipient-specific state."
+    }
+  ],
+  "paths": {
+    "/v1/protocol": {
+      "get": {
+        "tags": [
+          "meta"
+        ],
+        "operationId": "getProtocol",
+        "summary": "Advertise supported wire and game versions",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Protocol information for compatibility checks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tables": {
+      "post": {
+        "tags": [
+          "tables"
+        ],
+        "operationId": "createTable",
+        "summary": "Create an open table",
+        "description": "Any authenticated principal creates a table and becomes its organizer. Table creation is free for rock-paper-scissors; the contract defines no billing, sponsorship or advertising fields.",
+        "responses": {
+          "201": {
+            "description": "Created table view.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableView"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/tables/{table_id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/TableId"
+        }
+      ],
+      "get": {
+        "tags": [
+          "tables"
+        ],
+        "operationId": "getTable",
+        "summary": "Read table state",
+        "description": "Member-only. Closed tables remain readable by members.",
+        "responses": {
+          "200": {
+            "description": "Table view.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableView"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v1/tables/{table_id}/invitations": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/TableId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "tables"
+        ],
+        "operationId": "createInvitation",
+        "summary": "Create a reusable table invitation",
+        "description": "Organizer-only. The returned token can be represented as a link or QR code and is reusable until revoked or the table closes.",
+        "responses": {
+          "201": {
+            "description": "Created invitation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invitation"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "tables"
+        ],
+        "operationId": "listInvitations",
+        "summary": "List active invitations",
+        "description": "Organizer-only. Returns active invitations in creation order; revoked invitations are omitted.",
+        "responses": {
+          "200": {
+            "description": "Active invitations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v1/tables/{table_id}/invitations/{invitation_id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/TableId"
+        },
+        {
+          "$ref": "#/components/parameters/InvitationId"
+        }
+      ],
+      "delete": {
+        "tags": [
+          "tables"
+        ],
+        "operationId": "revokeInvitation",
+        "summary": "Revoke an invitation",
+        "description": "Organizer-only. Revocation is permanent for the invitation token.",
+        "responses": {
+          "204": {
+            "description": "Invitation revoked."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v1/invitations/accept": {
+      "post": {
+        "tags": [
+          "tables"
+        ],
+        "operationId": "acceptInvitation",
+        "summary": "Join a table using an invitation token",
+        "description": "Authenticated. Joining is idempotent for an existing member. Unknown or revoked tokens return 404; a closed table returns 409 table_closed.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptInvitationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Joined table view.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/v1/tables/{table_id}/members/{participant_id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/TableId"
+        },
+        {
+          "$ref": "#/components/parameters/ParticipantId"
+        }
+      ],
+      "delete": {
+        "tags": [
+          "tables"
+        ],
+        "operationId": "removeMember",
+        "summary": "Leave or remove a table member",
+        "description": "A member may remove itself (leave). The organizer may remove another member. The organizer cannot leave or remove itself; the organizer must close the table instead.",
+        "responses": {
+          "204": {
+            "description": "Membership removed."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/v1/tables/{table_id}/close": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/TableId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "tables"
+        ],
+        "operationId": "closeTable",
+        "summary": "Close a table",
+        "description": "Organizer-only. Closing revokes invitations and cancels any open or active game. Closing an already closed table is idempotent and returns the current closed table view.",
+        "responses": {
+          "200": {
+            "description": "Closed table view.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableView"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v1/tables/{table_id}/games": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/TableId"
+        }
+      ],
+      "get": {
+        "tags": [
+          "games"
+        ],
+        "operationId": "listGames",
+        "summary": "List game sessions at a table",
+        "description": "Member-only. Returns game summaries in creation order without hidden choices.",
+        "responses": {
+          "200": {
+            "description": "Game summaries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "games"
+        ],
+        "operationId": "createGame",
+        "summary": "Select and open a game session",
+        "description": "Organizer-only. The requester is an observer of the new game until joining as a player. At most one open or active game may exist per table.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGameRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Opened game view for the requester.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/v1/tables/{table_id}/games/{game_id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/TableId"
+        },
+        {
+          "$ref": "#/components/parameters/GameId"
+        }
+      ],
+      "get": {
+        "tags": [
+          "games"
+        ],
+        "operationId": "getGame",
+        "summary": "Read recipient-specific game state",
+        "description": "Member-only. The response is filtered for the authenticated recipient; hidden choices are never exposed before resolution.",
+        "responses": {
+          "200": {
+            "description": "Recipient-specific game view.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameView"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v1/tables/{table_id}/games/{game_id}/players": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/TableId"
+        },
+        {
+          "$ref": "#/components/parameters/GameId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "games"
+        ],
+        "operationId": "joinGame",
+        "summary": "Join an open game as a player",
+        "description": "Member-only. Joining is idempotent for an existing player. Organizers join on equal terms with other members.",
+        "responses": {
+          "200": {
+            "description": "Game view after joining.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameView"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/v1/tables/{table_id}/games/{game_id}/start": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/TableId"
+        },
+        {
+          "$ref": "#/components/parameters/GameId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "games"
+        ],
+        "operationId": "startGame",
+        "summary": "Start an open game",
+        "description": "Organizer-only. Requires the game type's participation requirement to be satisfied; rock-paper-scissors requires exactly two players.",
+        "responses": {
+          "200": {
+            "description": "Active game view.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameView"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/v1/tables/{table_id}/games/{game_id}/actions": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/TableId"
+        },
+        {
+          "$ref": "#/components/parameters/GameId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "games"
+        ],
+        "operationId": "submitGameAction",
+        "summary": "Submit a game action",
+        "description": "Player-only. For rock-paper-scissors the only action is choose. The first accepted choice is locked; resubmitting the same choice is idempotent and a different choice returns 409 choice_locked.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RpsActionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Recipient-specific game view after the action.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/v1/tables/{table_id}/games/{game_id}/cancel": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/TableId"
+        },
+        {
+          "$ref": "#/components/parameters/GameId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "games"
+        ],
+        "operationId": "cancelGame",
+        "summary": "Cancel an open or active game",
+        "description": "Organizer-only. Cancelling is terminal and reveals no hidden choices.",
+        "responses": {
+          "200": {
+            "description": "Cancelled game view.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameView"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Opaque server-issued session token. Provider-specific acquisition happens at the integration boundary and is outside this wire contract."
+      }
+    },
+    "parameters": {
+      "TableId": {
+        "name": "table_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/Identifier"
+        }
+      },
+      "GameId": {
+        "name": "game_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/Identifier"
+        }
+      },
+      "InvitationId": {
+        "name": "invitation_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/Identifier"
+        }
+      },
+      "ParticipantId": {
+        "name": "participant_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/Identifier"
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Malformed request, schema violation, unsupported value or invalid action.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Missing, invalid or expired bearer token.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Authenticated principal lacks table membership, organizer permission or game player permission.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Unknown resource or invitation token.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Request conflicts with current table or game state. The error details include a stable reason.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Identifier": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Opaque identifier or token string. Callers must not parse its contents."
+      },
+      "NullableIdentifier": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "TableMember": {
+        "type": "object",
+        "required": [
+          "participant_id",
+          "role"
+        ],
+        "properties": {
+          "participant_id": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "organizer",
+              "member"
+            ]
+          }
+        }
+      },
+      "TableView": {
+        "type": "object",
+        "required": [
+          "table_id",
+          "status",
+          "organizer_id",
+          "members",
+          "current_game_id"
+        ],
+        "properties": {
+          "table_id": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "organizer_id": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "members": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/TableMember"
+            },
+            "description": "Organizer first, then other members in join order."
+          },
+          "current_game_id": {
+            "$ref": "#/components/schemas/NullableIdentifier",
+            "description": "Identifier of the open or active game, or null when no non-terminal game exists."
+          }
+        }
+      },
+      "Invitation": {
+        "type": "object",
+        "required": [
+          "invitation_id",
+          "table_id",
+          "token"
+        ],
+        "properties": {
+          "invitation_id": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "table_id": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "token": {
+            "$ref": "#/components/schemas/Identifier"
+          }
+        }
+      },
+      "InvitationList": {
+        "type": "object",
+        "required": [
+          "invitations"
+        ],
+        "properties": {
+          "invitations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Invitation"
+            },
+            "description": "Active invitations in creation order."
+          }
+        }
+      },
+      "AcceptInvitationRequest": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "$ref": "#/components/schemas/Identifier"
+          }
+        }
+      },
+      "CreateGameRequest": {
+        "type": "object",
+        "required": [
+          "game_type"
+        ],
+        "properties": {
+          "game_type": {
+            "$ref": "#/components/schemas/Identifier"
+          }
+        }
+      },
+      "GameStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "active",
+          "resolved",
+          "cancelled"
+        ]
+      },
+      "GameRole": {
+        "type": "string",
+        "enum": [
+          "player",
+          "observer"
+        ]
+      },
+      "Choice": {
+        "type": "string",
+        "enum": [
+          "rock",
+          "paper",
+          "scissors"
+        ]
+      },
+      "NullableChoice": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Choice"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "PlayerView": {
+        "type": "object",
+        "required": [
+          "participant_id",
+          "submitted",
+          "choice"
+        ],
+        "properties": {
+          "participant_id": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "submitted": {
+            "type": "boolean"
+          },
+          "choice": {
+            "$ref": "#/components/schemas/NullableChoice",
+            "description": "Null unless visible to the recipient under the visibility rules."
+          }
+        }
+      },
+      "YouView": {
+        "type": "object",
+        "required": [
+          "participant_id",
+          "role"
+        ],
+        "properties": {
+          "participant_id": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "role": {
+            "$ref": "#/components/schemas/GameRole"
+          }
+        }
+      },
+      "Outcome": {
+        "type": "string",
+        "enum": [
+          "win",
+          "loss",
+          "draw"
+        ]
+      },
+      "NullableOutcome": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Outcome"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "ResultView": {
+        "type": "object",
+        "required": [
+          "winner_participant_id",
+          "your_outcome"
+        ],
+        "properties": {
+          "winner_participant_id": {
+            "$ref": "#/components/schemas/NullableIdentifier",
+            "description": "Null for a draw."
+          },
+          "your_outcome": {
+            "$ref": "#/components/schemas/NullableOutcome",
+            "description": "Recipient perspective for players; null for observers."
+          }
+        }
+      },
+      "NullableResultView": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ResultView"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "GameView": {
+        "type": "object",
+        "required": [
+          "game_id",
+          "table_id",
+          "game_type",
+          "status",
+          "you",
+          "players",
+          "result"
+        ],
+        "properties": {
+          "game_id": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "table_id": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "game_type": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "status": {
+            "$ref": "#/components/schemas/GameStatus"
+          },
+          "you": {
+            "$ref": "#/components/schemas/YouView"
+          },
+          "players": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlayerView"
+            }
+          },
+          "result": {
+            "$ref": "#/components/schemas/NullableResultView"
+          }
+        }
+      },
+      "GameSummary": {
+        "type": "object",
+        "required": [
+          "game_id",
+          "game_type",
+          "status",
+          "player_ids"
+        ],
+        "properties": {
+          "game_id": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "game_type": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "status": {
+            "$ref": "#/components/schemas/GameStatus"
+          },
+          "player_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Identifier"
+            }
+          }
+        }
+      },
+      "GameList": {
+        "type": "object",
+        "required": [
+          "games"
+        ],
+        "properties": {
+          "games": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GameSummary"
+            },
+            "description": "Games in creation order."
+          }
+        }
+      },
+      "RpsActionRequest": {
+        "type": "object",
+        "required": [
+          "action",
+          "choice"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "choose"
+            ]
+          },
+          "choice": {
+            "$ref": "#/components/schemas/Choice"
+          }
+        }
+      },
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "invalid_request",
+          "unauthenticated",
+          "not_a_member",
+          "not_organizer",
+          "not_a_player",
+          "not_found",
+          "conflict"
+        ]
+      },
+      "ConflictReason": {
+        "type": "string",
+        "enum": [
+          "table_closed",
+          "game_in_progress",
+          "game_state_invalid",
+          "game_full",
+          "not_enough_players",
+          "choice_locked",
+          "active_game_member",
+          "organizer_must_close"
+        ]
+      },
+      "ErrorDetails": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/ConflictReason"
+          }
+        }
+      },
+      "ErrorObject": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          },
+          "details": {
+            "$ref": "#/components/schemas/ErrorDetails"
+          }
+        }
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorObject"
+          }
+        }
+      },
+      "ProtocolInfo": {
+        "type": "object",
+        "required": [
+          "wire_version",
+          "contract_version",
+          "game_types"
+        ],
+        "properties": {
+          "wire_version": {
+            "type": "integer",
+            "const": 1
+          },
+          "contract_version": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+          },
+          "game_types": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/Identifier"
+            }
+          }
+        }
+      }
+    }
+  }
+}

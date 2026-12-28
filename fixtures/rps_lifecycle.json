@@ -1,0 +1,1540 @@
+{
+  "fixture_version": 1,
+  "kind": "scenario",
+  "description": "Rock-paper-scissors reference lifecycle covering table creation, invitation, membership, organizer and observer roles, hidden choices, resolution perspectives, reconnect and repeat play.",
+  "actors": {
+    "organizer": {
+      "participant_id": "pt-organizer",
+      "token": "tok-organizer"
+    },
+    "alice": {
+      "participant_id": "pt-alice",
+      "token": "tok-alice"
+    },
+    "bob": {
+      "participant_id": "pt-bob",
+      "token": "tok-bob"
+    },
+    "carol": {
+      "participant_id": "pt-carol",
+      "token": "tok-carol"
+    }
+  },
+  "steps": [
+    {
+      "name": "protocol discovery",
+      "actor": null,
+      "request": {
+        "method": "GET",
+        "path": "/v1/protocol"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "ProtocolInfo",
+        "body": {
+          "wire_version": 1,
+          "contract_version": "1.0.0",
+          "game_types": [
+            "rock_paper_scissors"
+          ]
+        }
+      }
+    },
+    {
+      "name": "organizer creates free table",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables"
+      },
+      "expect": {
+        "status": 201,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-1",
+          "status": "open",
+          "organizer_id": "pt-organizer",
+          "members": [
+            {
+              "participant_id": "pt-organizer",
+              "role": "organizer"
+            }
+          ],
+          "current_game_id": null
+        }
+      }
+    },
+    {
+      "name": "organizer creates invitation",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/invitations"
+      },
+      "expect": {
+        "status": 201,
+        "schema": "Invitation",
+        "body": {
+          "invitation_id": "inv-1",
+          "table_id": "tbl-1",
+          "token": "invite-token-1"
+        }
+      }
+    },
+    {
+      "name": "alice accepts invitation",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v1/invitations/accept",
+        "body_schema": "AcceptInvitationRequest",
+        "body": {
+          "token": "invite-token-1"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-1",
+          "status": "open",
+          "organizer_id": "pt-organizer",
+          "members": [
+            {
+              "participant_id": "pt-organizer",
+              "role": "organizer"
+            },
+            {
+              "participant_id": "pt-alice",
+              "role": "member"
+            }
+          ],
+          "current_game_id": null
+        }
+      }
+    },
+    {
+      "name": "bob accepts invitation",
+      "actor": "bob",
+      "request": {
+        "method": "POST",
+        "path": "/v1/invitations/accept",
+        "body_schema": "AcceptInvitationRequest",
+        "body": {
+          "token": "invite-token-1"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-1",
+          "status": "open",
+          "organizer_id": "pt-organizer",
+          "members": [
+            {
+              "participant_id": "pt-organizer",
+              "role": "organizer"
+            },
+            {
+              "participant_id": "pt-alice",
+              "role": "member"
+            },
+            {
+              "participant_id": "pt-bob",
+              "role": "member"
+            }
+          ],
+          "current_game_id": null
+        }
+      }
+    },
+    {
+      "name": "alice reconnects by repeating invitation acceptance",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v1/invitations/accept",
+        "body_schema": "AcceptInvitationRequest",
+        "body": {
+          "token": "invite-token-1"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-1",
+          "status": "open",
+          "organizer_id": "pt-organizer",
+          "members": [
+            {
+              "participant_id": "pt-organizer",
+              "role": "organizer"
+            },
+            {
+              "participant_id": "pt-alice",
+              "role": "member"
+            },
+            {
+              "participant_id": "pt-bob",
+              "role": "member"
+            }
+          ],
+          "current_game_id": null
+        }
+      }
+    },
+    {
+      "name": "non-member cannot read table",
+      "actor": "carol",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables/tbl-1"
+      },
+      "expect": {
+        "status": 403,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "not_a_member",
+            "message": "Requester is not a member of this table."
+          }
+        }
+      }
+    },
+    {
+      "name": "unauthenticated request is rejected",
+      "actor": null,
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables/tbl-1"
+      },
+      "expect": {
+        "status": 401,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "unauthenticated",
+            "message": "A valid bearer token is required."
+          }
+        }
+      }
+    },
+    {
+      "name": "non-organizer cannot create invitation",
+      "actor": "bob",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/invitations"
+      },
+      "expect": {
+        "status": 403,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "not_organizer",
+            "message": "Only the table organizer may perform this operation."
+          }
+        }
+      }
+    },
+    {
+      "name": "organizer lists active invitations",
+      "actor": "organizer",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables/tbl-1/invitations"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "InvitationList",
+        "body": {
+          "invitations": [
+            {
+              "invitation_id": "inv-1",
+              "table_id": "tbl-1",
+              "token": "invite-token-1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "organizer selects rock-paper-scissors",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/games",
+        "body_schema": "CreateGameRequest",
+        "body": {
+          "game_type": "rock_paper_scissors"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-1",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-organizer",
+            "role": "observer"
+          },
+          "players": [],
+          "result": null
+        }
+      }
+    },
+    {
+      "name": "second non-terminal game is rejected",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/games",
+        "body_schema": "CreateGameRequest",
+        "body": {
+          "game_type": "rock_paper_scissors"
+        }
+      },
+      "expect": {
+        "status": 409,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "conflict",
+            "message": "A game is already open or active at this table.",
+            "details": {
+              "reason": "game_in_progress"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "alice joins game as player",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/games/game-1/players"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-1",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-alice",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": false,
+              "choice": null
+            }
+          ],
+          "result": null
+        }
+      }
+    },
+    {
+      "name": "organizer joins game on equal terms",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/games/game-1/players"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-1",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-organizer",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": false,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-organizer",
+              "submitted": false,
+              "choice": null
+            }
+          ],
+          "result": null
+        }
+      }
+    },
+    {
+      "name": "third player is rejected",
+      "actor": "bob",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/games/game-1/players"
+      },
+      "expect": {
+        "status": 409,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "conflict",
+            "message": "The game has no available player slot.",
+            "details": {
+              "reason": "game_full"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "non-organizer cannot start game",
+      "actor": "bob",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/games/game-1/start"
+      },
+      "expect": {
+        "status": 403,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "not_organizer",
+            "message": "Only the table organizer may perform this operation."
+          }
+        }
+      }
+    },
+    {
+      "name": "organizer starts game",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/games/game-1/start"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-1",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "active",
+          "you": {
+            "participant_id": "pt-organizer",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": false,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-organizer",
+              "submitted": false,
+              "choice": null
+            }
+          ],
+          "result": null
+        }
+      }
+    },
+    {
+      "name": "observer cannot submit a game action",
+      "actor": "bob",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/games/game-1/actions",
+        "body_schema": "RpsActionRequest",
+        "body": {
+          "action": "choose",
+          "choice": "rock"
+        }
+      },
+      "expect": {
+        "status": 403,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "not_a_player",
+            "message": "Requester is not a player in this game."
+          }
+        }
+      }
+    },
+    {
+      "name": "alice submits paper and sees only her own choice",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/games/game-1/actions",
+        "body_schema": "RpsActionRequest",
+        "body": {
+          "action": "choose",
+          "choice": "paper"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-1",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "active",
+          "you": {
+            "participant_id": "pt-alice",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": "paper"
+            },
+            {
+              "participant_id": "pt-organizer",
+              "submitted": false,
+              "choice": null
+            }
+          ],
+          "result": null
+        }
+      }
+    },
+    {
+      "name": "opponent sees submission without alice choice",
+      "actor": "organizer",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables/tbl-1/games/game-1"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-1",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "active",
+          "you": {
+            "participant_id": "pt-organizer",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-organizer",
+              "submitted": false,
+              "choice": null
+            }
+          ],
+          "result": null
+        }
+      }
+    },
+    {
+      "name": "observer sees no choices before resolution",
+      "actor": "bob",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables/tbl-1/games/game-1"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-1",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "active",
+          "you": {
+            "participant_id": "pt-bob",
+            "role": "observer"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-organizer",
+              "submitted": false,
+              "choice": null
+            }
+          ],
+          "result": null
+        }
+      }
+    },
+    {
+      "name": "resubmitting same choice is idempotent",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/games/game-1/actions",
+        "body_schema": "RpsActionRequest",
+        "body": {
+          "action": "choose",
+          "choice": "paper"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-1",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "active",
+          "you": {
+            "participant_id": "pt-alice",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": "paper"
+            },
+            {
+              "participant_id": "pt-organizer",
+              "submitted": false,
+              "choice": null
+            }
+          ],
+          "result": null
+        }
+      }
+    },
+    {
+      "name": "changing a locked choice is rejected",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/games/game-1/actions",
+        "body_schema": "RpsActionRequest",
+        "body": {
+          "action": "choose",
+          "choice": "scissors"
+        }
+      },
+      "expect": {
+        "status": 409,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "conflict",
+            "message": "The player already submitted a different choice.",
+            "details": {
+              "reason": "choice_locked"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "organizer submits scissors and resolves the game",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/games/game-1/actions",
+        "body_schema": "RpsActionRequest",
+        "body": {
+          "action": "choose",
+          "choice": "scissors"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-1",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "resolved",
+          "you": {
+            "participant_id": "pt-organizer",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": "paper"
+            },
+            {
+              "participant_id": "pt-organizer",
+              "submitted": true,
+              "choice": "scissors"
+            }
+          ],
+          "result": {
+            "winner_participant_id": "pt-organizer",
+            "your_outcome": "win"
+          }
+        }
+      }
+    },
+    {
+      "name": "loser sees revealed choices and loss",
+      "actor": "alice",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables/tbl-1/games/game-1"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-1",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "resolved",
+          "you": {
+            "participant_id": "pt-alice",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": "paper"
+            },
+            {
+              "participant_id": "pt-organizer",
+              "submitted": true,
+              "choice": "scissors"
+            }
+          ],
+          "result": {
+            "winner_participant_id": "pt-organizer",
+            "your_outcome": "loss"
+          }
+        }
+      }
+    },
+    {
+      "name": "observer sees revealed choices without personal outcome",
+      "actor": "bob",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables/tbl-1/games/game-1"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-1",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "resolved",
+          "you": {
+            "participant_id": "pt-bob",
+            "role": "observer"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": "paper"
+            },
+            {
+              "participant_id": "pt-organizer",
+              "submitted": true,
+              "choice": "scissors"
+            }
+          ],
+          "result": {
+            "winner_participant_id": "pt-organizer",
+            "your_outcome": null
+          }
+        }
+      }
+    },
+    {
+      "name": "alice reconnects and sees the same resolved state",
+      "actor": "alice",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables/tbl-1/games/game-1"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-1",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "resolved",
+          "you": {
+            "participant_id": "pt-alice",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": "paper"
+            },
+            {
+              "participant_id": "pt-organizer",
+              "submitted": true,
+              "choice": "scissors"
+            }
+          ],
+          "result": {
+            "winner_participant_id": "pt-organizer",
+            "your_outcome": "loss"
+          }
+        }
+      }
+    },
+    {
+      "name": "table is ready for repeat play",
+      "actor": "organizer",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables/tbl-1"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-1",
+          "status": "open",
+          "organizer_id": "pt-organizer",
+          "members": [
+            {
+              "participant_id": "pt-organizer",
+              "role": "organizer"
+            },
+            {
+              "participant_id": "pt-alice",
+              "role": "member"
+            },
+            {
+              "participant_id": "pt-bob",
+              "role": "member"
+            }
+          ],
+          "current_game_id": null
+        }
+      }
+    },
+    {
+      "name": "organizer starts repeat game at same table",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/games",
+        "body_schema": "CreateGameRequest",
+        "body": {
+          "game_type": "rock_paper_scissors"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-2",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-organizer",
+            "role": "observer"
+          },
+          "players": [],
+          "result": null
+        }
+      }
+    },
+    {
+      "name": "alice joins repeat game",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/games/game-2/players"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-2",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-alice",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": false,
+              "choice": null
+            }
+          ],
+          "result": null
+        }
+      }
+    },
+    {
+      "name": "organizer joins repeat game",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/games/game-2/players"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-2",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-organizer",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": false,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-organizer",
+              "submitted": false,
+              "choice": null
+            }
+          ],
+          "result": null
+        }
+      }
+    },
+    {
+      "name": "organizer starts repeat game",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/games/game-2/start"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-2",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "active",
+          "you": {
+            "participant_id": "pt-organizer",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": false,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-organizer",
+              "submitted": false,
+              "choice": null
+            }
+          ],
+          "result": null
+        }
+      }
+    },
+    {
+      "name": "alice submits in repeat game",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/games/game-2/actions",
+        "body_schema": "RpsActionRequest",
+        "body": {
+          "action": "choose",
+          "choice": "rock"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-2",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "active",
+          "you": {
+            "participant_id": "pt-alice",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": "rock"
+            },
+            {
+              "participant_id": "pt-organizer",
+              "submitted": false,
+              "choice": null
+            }
+          ],
+          "result": null
+        }
+      }
+    },
+    {
+      "name": "organizer hidden choice before own submission",
+      "actor": "organizer",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables/tbl-1/games/game-2"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-2",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "active",
+          "you": {
+            "participant_id": "pt-organizer",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-organizer",
+              "submitted": false,
+              "choice": null
+            }
+          ],
+          "result": null
+        }
+      }
+    },
+    {
+      "name": "organizer matches rock and resolves draw",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/games/game-2/actions",
+        "body_schema": "RpsActionRequest",
+        "body": {
+          "action": "choose",
+          "choice": "rock"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-2",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "resolved",
+          "you": {
+            "participant_id": "pt-organizer",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": "rock"
+            },
+            {
+              "participant_id": "pt-organizer",
+              "submitted": true,
+              "choice": "rock"
+            }
+          ],
+          "result": {
+            "winner_participant_id": null,
+            "your_outcome": "draw"
+          }
+        }
+      }
+    },
+    {
+      "name": "alice sees draw from her perspective",
+      "actor": "alice",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables/tbl-1/games/game-2"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-2",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "resolved",
+          "you": {
+            "participant_id": "pt-alice",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": "rock"
+            },
+            {
+              "participant_id": "pt-organizer",
+              "submitted": true,
+              "choice": "rock"
+            }
+          ],
+          "result": {
+            "winner_participant_id": null,
+            "your_outcome": "draw"
+          }
+        }
+      }
+    },
+    {
+      "name": "organizer opens cancellable game",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/games",
+        "body_schema": "CreateGameRequest",
+        "body": {
+          "game_type": "rock_paper_scissors"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-3",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-organizer",
+            "role": "observer"
+          },
+          "players": [],
+          "result": null
+        }
+      }
+    },
+    {
+      "name": "alice joins cancellable game",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/games/game-3/players"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-3",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-alice",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": false,
+              "choice": null
+            }
+          ],
+          "result": null
+        }
+      }
+    },
+    {
+      "name": "organizer cancels open game",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/games/game-3/cancel"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-3",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "cancelled",
+          "you": {
+            "participant_id": "pt-organizer",
+            "role": "observer"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": false,
+              "choice": null
+            }
+          ],
+          "result": null
+        }
+      }
+    },
+    {
+      "name": "player sees cancelled state",
+      "actor": "alice",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables/tbl-1/games/game-3"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-3",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "cancelled",
+          "you": {
+            "participant_id": "pt-alice",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": false,
+              "choice": null
+            }
+          ],
+          "result": null
+        }
+      }
+    },
+    {
+      "name": "action on cancelled game is rejected",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/games/game-3/actions",
+        "body_schema": "RpsActionRequest",
+        "body": {
+          "action": "choose",
+          "choice": "rock"
+        }
+      },
+      "expect": {
+        "status": 409,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "conflict",
+            "message": "The game status does not allow this operation.",
+            "details": {
+              "reason": "game_state_invalid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "organizer closes table",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/close"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-1",
+          "status": "closed",
+          "organizer_id": "pt-organizer",
+          "members": [
+            {
+              "participant_id": "pt-organizer",
+              "role": "organizer"
+            },
+            {
+              "participant_id": "pt-alice",
+              "role": "member"
+            },
+            {
+              "participant_id": "pt-bob",
+              "role": "member"
+            }
+          ],
+          "current_game_id": null
+        }
+      }
+    },
+    {
+      "name": "closed table rejects new game",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/games",
+        "body_schema": "CreateGameRequest",
+        "body": {
+          "game_type": "rock_paper_scissors"
+        }
+      },
+      "expect": {
+        "status": 409,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "conflict",
+            "message": "The table is closed.",
+            "details": {
+              "reason": "table_closed"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "closed table rejects new invitation",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/invitations"
+      },
+      "expect": {
+        "status": 409,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "conflict",
+            "message": "The table is closed.",
+            "details": {
+              "reason": "table_closed"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "closed table rejects invitation acceptance",
+      "actor": "carol",
+      "request": {
+        "method": "POST",
+        "path": "/v1/invitations/accept",
+        "body_schema": "AcceptInvitationRequest",
+        "body": {
+          "token": "invite-token-1"
+        }
+      },
+      "expect": {
+        "status": 409,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "conflict",
+            "message": "The table is closed.",
+            "details": {
+              "reason": "table_closed"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "closed table rejects membership removal",
+      "actor": "alice",
+      "request": {
+        "method": "DELETE",
+        "path": "/v1/tables/tbl-1/members/pt-alice"
+      },
+      "expect": {
+        "status": 409,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "conflict",
+            "message": "The table is closed.",
+            "details": {
+              "reason": "table_closed"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "resolved game remains readable after table closure",
+      "actor": "alice",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables/tbl-1/games/game-1"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-1",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "resolved",
+          "you": {
+            "participant_id": "pt-alice",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": "paper"
+            },
+            {
+              "participant_id": "pt-organizer",
+              "submitted": true,
+              "choice": "scissors"
+            }
+          ],
+          "result": {
+            "winner_participant_id": "pt-organizer",
+            "your_outcome": "loss"
+          }
+        }
+      }
+    },
+    {
+      "name": "game history is readable after table closure",
+      "actor": "bob",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables/tbl-1/games"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameList",
+        "body": {
+          "games": [
+            {
+              "game_id": "game-1",
+              "game_type": "rock_paper_scissors",
+              "status": "resolved",
+              "player_ids": [
+                "pt-alice",
+                "pt-organizer"
+              ]
+            },
+            {
+              "game_id": "game-2",
+              "game_type": "rock_paper_scissors",
+              "status": "resolved",
+              "player_ids": [
+                "pt-alice",
+                "pt-organizer"
+              ]
+            },
+            {
+              "game_id": "game-3",
+              "game_type": "rock_paper_scissors",
+              "status": "cancelled",
+              "player_ids": [
+                "pt-alice"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "member reads closed table state",
+      "actor": "bob",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables/tbl-1"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-1",
+          "status": "closed",
+          "organizer_id": "pt-organizer",
+          "members": [
+            {
+              "participant_id": "pt-organizer",
+              "role": "organizer"
+            },
+            {
+              "participant_id": "pt-alice",
+              "role": "member"
+            },
+            {
+              "participant_id": "pt-bob",
+              "role": "member"
+            }
+          ],
+          "current_game_id": null
+        }
+      }
+    },
+    {
+      "name": "closing already closed table is idempotent",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-1/close"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-1",
+          "status": "closed",
+          "organizer_id": "pt-organizer",
+          "members": [
+            {
+              "participant_id": "pt-organizer",
+              "role": "organizer"
+            },
+            {
+              "participant_id": "pt-alice",
+              "role": "member"
+            },
+            {
+              "participant_id": "pt-bob",
+              "role": "member"
+            }
+          ],
+          "current_game_id": null
+        }
+      }
+    }
+  ]
+}
