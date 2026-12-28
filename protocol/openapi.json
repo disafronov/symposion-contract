@@ -427,7 +427,7 @@
         ],
         "operationId": "getGame",
         "summary": "Read recipient-specific game state",
-        "description": "Member-only. The response is filtered for the authenticated recipient; hidden choices are never exposed before resolution.",
+        "description": "Member-only. The response is filtered for the authenticated recipient; hidden choices are never exposed before explicit reveal.",
         "responses": {
           "200": {
             "description": "Recipient-specific game view.",
@@ -508,7 +508,7 @@
         ],
         "operationId": "startGame",
         "summary": "Start an open game",
-        "description": "Organizer-only. Requires the game type's participation requirement to be satisfied; rock-paper-scissors requires exactly two players.",
+        "description": "Organizer-only. Requires the game type participation requirement to be satisfied; rock-paper-scissors requires at least two players and has no maximum.",
         "responses": {
           "200": {
             "description": "Active game view.",
@@ -550,7 +550,7 @@
         ],
         "operationId": "submitGameAction",
         "summary": "Submit a game action",
-        "description": "Player-only. For rock-paper-scissors the only action is choose. The first accepted choice is locked; resubmitting the same choice is idempotent and a different choice returns 409 choice_locked.",
+        "description": "Player-only. For rock-paper-scissors the only action is choose. The first accepted choice is locked; resubmitting the same choice is idempotent and a different choice returns 409 choice_locked. Submission never reveals choices or completes the game; the organizer reveals separately when all players have submitted.",
         "requestBody": {
           "required": true,
           "content": {
@@ -574,6 +574,48 @@
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/v1/tables/{table_id}/games/{game_id}/reveal": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/TableId"
+        },
+        {
+          "$ref": "#/components/parameters/GameId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "games"
+        ],
+        "operationId": "revealGame",
+        "summary": "Reveal submitted choices atomically",
+        "description": "Organizer-only. Requires an active game in which every current player has submitted. Atomically transitions to terminal revealed so all authorized table members can see every choice; no winner or outcome is calculated.",
+        "responses": {
+          "200": {
+            "description": "Revealed game view for the requester.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameView"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -860,7 +902,7 @@
         "enum": [
           "open",
           "active",
-          "resolved",
+          "revealed",
           "cancelled"
         ]
       },
@@ -924,51 +966,6 @@
           }
         }
       },
-      "Outcome": {
-        "type": "string",
-        "enum": [
-          "win",
-          "loss",
-          "draw"
-        ]
-      },
-      "NullableOutcome": {
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/Outcome"
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
-      "ResultView": {
-        "type": "object",
-        "required": [
-          "winner_participant_id",
-          "your_outcome"
-        ],
-        "properties": {
-          "winner_participant_id": {
-            "$ref": "#/components/schemas/NullableIdentifier",
-            "description": "Null for a draw."
-          },
-          "your_outcome": {
-            "$ref": "#/components/schemas/NullableOutcome",
-            "description": "Recipient perspective for players; null for observers."
-          }
-        }
-      },
-      "NullableResultView": {
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/ResultView"
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
       "GameView": {
         "type": "object",
         "required": [
@@ -977,8 +974,7 @@
           "game_type",
           "status",
           "you",
-          "players",
-          "result"
+          "players"
         ],
         "properties": {
           "game_id": {
@@ -1001,9 +997,6 @@
             "items": {
               "$ref": "#/components/schemas/PlayerView"
             }
-          },
-          "result": {
-            "$ref": "#/components/schemas/NullableResultView"
           }
         }
       },
@@ -1084,8 +1077,8 @@
           "table_closed",
           "game_in_progress",
           "game_state_invalid",
-          "game_full",
           "not_enough_players",
+          "not_all_submitted",
           "choice_locked",
           "active_game_member",
           "organizer_must_close"

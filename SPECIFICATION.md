@@ -24,7 +24,7 @@ The table contract must not encode game-specific rules, player counts, roles, tu
 
 A table participant (table member) is a user participating at a table. A game player is a table participant who is admitted to play a particular game session under that game's rules. Table membership does not imply game player membership. A table participant who is not a player of a game session is an observer of that session: they may receive recipient-specific state allowed by the game's visibility rules, but they cannot submit game actions.
 
-An organizer manages the table, not the game rules or outcomes. An organizer is a table participant and may become a game player under exactly the same game rules as other players. Table management permissions do not grant game action privileges or change game outcomes.
+An organizer manages the table, not the game rules or player choices. An organizer is a table participant and may become a game player under exactly the same game rules as other players. Table management permissions do not grant game action privileges or alter player choices or reveal state.
 
 Game actions express intentions; the server validates them against identity, permissions, current state and game rules. State exposed to each participant must respect the information visibility rules of the game and may differ per recipient.
 
@@ -40,7 +40,7 @@ Participants play free of charge. Table provisioning may have a separate access 
 
 Rock-paper-scissors is a permanent, fully free game for both organizers and participants, without payment, sponsorship or advertising requirements. Table provisioning for rock-paper-scissors is free in every deployment, including production: paid organizer access, sponsor-funded capacity restrictions, advertising and sponsorship must not apply to rock-paper-scissors tables or gameplay. It must remain part of every deployment, including production, and use the same contract and runtime path as other games. It is a real user-facing game, not a test-only bypass.
 
-Two game players independently submit rock, paper or scissors. Neither receives the other's choice before resolution. The server determines the outcome using standard rules, including draws. The reference scenario must exercise table creation, invitation, joining, authorized state, action submission, resolution, reconnection and repeat play.
+A rock-paper-scissors game supports two or more game players with no fixed maximum; the organizer may join as one of them under the same rules. Each game player independently submits rock, paper or scissors. Submitted choices remain private to their submitter and must not be exposed to any other recipient before reveal. Submission does not automatically reveal choices or complete the game. The organizer explicitly reveals choices in a single atomic state transition visible to all authorized table members; the server records submitted choices and does not calculate winners or outcomes. The reference scenario must exercise table creation, invitation, joining, authorized state, three or more players, all players submitted without reveal, rejection of unauthorized reveal, explicit organizer reveal, reconnection and repeat play.
 
 Automated end-to-end and post-deployment checks should exercise this scenario through the ordinary interfaces, using isolated test sessions.
 
@@ -50,7 +50,7 @@ The contract repository is independently released through the existing semantic 
 
 The wire protocol major version is part of the endpoint path (`/v1`) and is advertised by the server. Within one wire major version, contract releases are backward compatible: optional fields, endpoints, game types, actions and error codes may be added, but existing field meanings, required fields, status codes and documented error semantics do not change. Breaking changes require a new wire major version and a new contract major release.
 
-Clients and servers must ignore unknown JSON object fields, must not depend on object field ordering, and must handle future game types and unknown error codes without misinterpreting them. A server and client that do not share a supported wire major version must not interoperate and must fail closed rather than silently guessing compatibility.
+Clients and servers must ignore unknown JSON object fields, must not depend on object field ordering, and must handle future game types and unknown error codes without misinterpreting them. A server and client that do not share a supported wire major version must not interoperate and must fail closed rather than silently guessing compatibility. Within a wire major version, the rock-paper-scissors visibility and reveal semantics defined by the contract do not change.
 
 ## Deferred decisions
 

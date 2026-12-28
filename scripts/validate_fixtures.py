@@ -4,7 +4,8 @@
 The validator uses only the Python standard library. It validates fixture
 payloads against the schemas in protocol/openapi.json, checks OpenAPI
 references and endpoint coverage, and enforces protocol invariants such as
-hidden-choice visibility, reconnect, repeat play and all RPS outcomes.
+hidden-choice visibility before explicit reveal, organizer-only atomic reveal,
+three or more players, reconnect, repeat play and error coverage.
 """
 
 from __future__ import annotations
@@ -19,7 +20,6 @@ ROOT = Path(__file__).resolve().parent.parent
 OPENAPI_PATH = ROOT / "protocol" / "openapi.json"
 LIFECYCLE_PATH = ROOT / "fixtures" / "rps_lifecycle.json"
 MEMBERSHIP_PATH = ROOT / "fixtures" / "membership_and_errors.json"
-OUTCOMES_PATH = ROOT / "fixtures" / "rps_outcomes.json"
 
 EXPECTED_OPERATIONS = {
     ("/v1/protocol", "get"),
@@ -37,6 +37,7 @@ EXPECTED_OPERATIONS = {
     ("/v1/tables/{table_id}/games/{game_id}/players", "post"),
     ("/v1/tables/{table_id}/games/{game_id}/start", "post"),
     ("/v1/tables/{table_id}/games/{game_id}/actions", "post"),
+    ("/v1/tables/{table_id}/games/{game_id}/reveal", "post"),
     ("/v1/tables/{table_id}/games/{game_id}/cancel", "post"),
 }
 
@@ -58,13 +59,6 @@ SCHEMA_KEYWORDS = {
     "pattern",
     "additionalProperties",
 } | ANNOTATION_KEYWORDS
-
-RPS_BEATS = {
-    ("rock", "scissors"),
-    ("scissors", "paper"),
-    ("paper", "rock"),
-}
-CHOICES = ("rock", "paper", "scissors")
 
 
 def load_json(path: Path) -> Any:
@@ -301,15 +295,6 @@ def error_code_and_reason(body: Any) -> tuple[str | None, str | None]:
     return code, reason
 
 
-def rps_expected(choice_one: str, choice_two: str) -> tuple[str | None, str, str]:
-    """Return winner id or None, outcome for player one and player two."""
-    if choice_one == choice_two:
-        return None, "draw", "draw"
-    if (choice_one, choice_two) in RPS_BEATS:
-        return "player-one", "win", "loss"
-    return "player-two", "loss", "win"
-
-
 class Coverage:
     """Collect coverage indicators across all fixtures."""
 
@@ -319,10 +304,13 @@ class Coverage:
         self.schemas: set[str] = set()
         self.opponent_hidden_seen = False
         self.observer_hidden_seen = False
+        self.all_submitted_no_reveal_seen = False
+        self.three_plus_players_seen = False
+        self.unauthorized_reveal_seen = False
+        self.revealed_player_seen = False
+        self.revealed_observer_seen = False
         self.reconnect_seen = False
         self.repeat_play_seen = False
-        self.combinations: set[tuple[str, str]] = set()
-        self.player_outcomes: set[str] = set()
 
 
 def validate_scenario(
@@ -369,8 +357,8 @@ def validate_scenario(
     components = openapi.get("components", {}).get("schemas", {})
     request_signatures: dict[tuple[str | None, str, str], list[Any]] = {}
     game_creations: list[tuple[int, str, str]] = []
-    resolved_first_step: dict[str, int] = {}
-    resolved_views: dict[str, list[tuple[int, dict[str, Any]]]] = {}
+    revealed_first_step: dict[str, int] = {}
+    revealed_views: dict[str, list[tuple[int, dict[str, Any]]]] = {}
 
     for index, step in enumerate(steps):
         step_name = f"step {index + 1}"
@@ -450,6 +438,9 @@ def validate_scenario(
             if "body" in expect:
                 fail(f"{step_name}: expect.body requires expect.schema")
 
+        if method == "POST" and req_path.endswith("/reveal") and status == 403:
+            coverage.unauthorized_reveal_seen = True
+
         if "schema" in expect and expect["schema"] == "GameView":
             body = expect["body"]
             actor_id = actor_ids.get(actor) if isinstance(actor, str) else None
@@ -461,95 +452,70 @@ def validate_scenario(
             viewer_role = you.get("role")
             if viewer_id != actor_id:
                 fail(f"{step_name}: you.participant_id does not match actor")
+            if "result" in body:
+                fail(f"{step_name}: GameView must not contain a winner or outcome")
             game_status = body.get("status")
             players = body.get("players", [])
-            result = body.get("result")
+            if len(players) >= 3:
+                coverage.three_plus_players_seen = True
+
             if game_status == "open":
-                if result is not None:
-                    fail(f"{step_name}: open game must have null result")
                 for player in players:
                     if player.get("submitted") is not False or player.get("choice") is not None:
                         fail(f"{step_name}: open game must not expose choices")
-            elif game_status == "active":
-                if result is not None:
-                    fail(f"{step_name}: active game must have null result")
-            elif game_status == "resolved":
-                if result is None:
-                    fail(f"{step_name}: resolved game must have a result")
-                for player in players:
-                    if player.get("submitted") is not True or player.get("choice") is None:
-                        fail(f"{step_name}: resolved game must reveal all submitted choices")
-            elif game_status == "cancelled":
-                if result is not None:
-                    fail(f"{step_name}: cancelled game must have null result")
-
-            if game_status in {"active", "cancelled"}:
+            elif game_status in {"active", "cancelled"}:
                 for player in players:
                     owner = player.get("participant_id") == viewer_id
-                    if player.get("submitted") is False and player.get("choice") is not None:
+                    submitted = player.get("submitted")
+                    choice = player.get("choice")
+                    if not isinstance(submitted, bool):
+                        continue
+                    if not submitted and choice is not None:
                         fail(f"{step_name}: unsubmitted player exposes a choice")
-                    if not owner and player.get("choice") is not None:
+                    if not owner and choice is not None:
                         fail(f"{step_name}: hidden choice leaked to {actor}")
-                    if owner and player.get("submitted") is True and player.get("choice") is None:
+                    if owner and submitted and choice is None:
                         fail(f"{step_name}: player cannot see own submitted choice")
-
-            if game_status == "active":
-                if viewer_role == "observer" and all(
-                    player.get("choice") is None for player in players
-                ) and any(player.get("submitted") for player in players):
-                    coverage.observer_hidden_seen = True
+                    if owner and not submitted and choice is not None:
+                        fail(f"{step_name}: unsubmitted owner exposes a choice")
+                if game_status == "active":
+                    if viewer_role == "observer" and all(
+                        player.get("choice") is None for player in players
+                    ) and any(player.get("submitted") for player in players):
+                        coverage.observer_hidden_seen = True
+                    if viewer_role == "player":
+                        for player in players:
+                            if (
+                                player.get("participant_id") != viewer_id
+                                and player.get("submitted") is True
+                                and player.get("choice") is None
+                            ):
+                                coverage.opponent_hidden_seen = True
+                    if len(players) >= 2 and all(
+                        player.get("submitted") is True for player in players
+                    ):
+                        coverage.all_submitted_no_reveal_seen = True
+            elif game_status == "revealed":
+                for player in players:
+                    if player.get("submitted") is not True:
+                        fail(f"{step_name}: revealed game requires all players submitted")
+                    if player.get("choice") is None:
+                        fail(f"{step_name}: revealed game must show every submitted choice")
                 if viewer_role == "player":
-                    for player in players:
-                        if (
-                            player.get("participant_id") != viewer_id
-                            and player.get("submitted") is True
-                            and player.get("choice") is None
-                        ):
-                            coverage.opponent_hidden_seen = True
-
-            if game_status == "resolved":
-                game_id = body.get("game_id")
-                resolved_views.setdefault(game_id, []).append((index, body))
-                resolved_first_step.setdefault(game_id, index)
-                if not isinstance(result, dict):
-                    continue
-                winner = result.get("winner_participant_id")
-                your_outcome = result.get("your_outcome")
-                if viewer_role == "player":
-                    if winner is None:
-                        expected_outcome = "draw"
-                    elif winner == viewer_id:
-                        expected_outcome = "win"
-                    else:
-                        expected_outcome = "loss"
-                    if your_outcome != expected_outcome:
-                        fail(
-                            f"{step_name}: your_outcome {your_outcome!r} does not match "
-                            f"expected {expected_outcome!r}"
-                        )
-                    if your_outcome in {"win", "loss", "draw"}:
-                        coverage.player_outcomes.add(your_outcome)
+                    coverage.revealed_player_seen = True
                 elif viewer_role == "observer":
-                    if your_outcome is not None:
-                        fail(f"{step_name}: observer your_outcome must be null")
+                    coverage.revealed_observer_seen = True
+                game_id = body.get("game_id")
+                revealed_views.setdefault(game_id, []).append((index, body))
+                revealed_first_step.setdefault(game_id, index)
+            else:
+                fail(f"{step_name}: unexpected game status {game_status!r}")
 
-                choice_map = {
-                    player.get("participant_id"): player.get("choice")
-                    for player in players
-                }
-                if len(choice_map) == 2 and all(value in CHOICES for value in choice_map.values()):
-                    ordered = list(choice_map.values())
-                    expected_winner, _, _ = rps_expected(ordered[0], ordered[1])
-                    expected_id = None
-                    if expected_winner == "player-one":
-                        expected_id = list(choice_map.keys())[0]
-                    elif expected_winner == "player-two":
-                        expected_id = list(choice_map.keys())[1]
-                    if winner != expected_id:
-                        fail(
-                            f"{step_name}: winner_participant_id {winner!r} does not match "
-                            f"RPS rules"
-                        )
+        if "schema" in expect and expect["schema"] == "GameView":
+            game_status = expect["body"].get("status")
+            if method == "POST" and req_path.endswith("/reveal") and status == 200:
+                if game_status != "revealed":
+                    fail(f"{step_name}: successful reveal must return revealed status")
 
         if method == "POST" and req_path.endswith("/games") and status == 201:
             body = expect.get("body")
@@ -567,25 +533,19 @@ def validate_scenario(
                     coverage.reconnect_seen = True
             previous.append(expect.get("body"))
 
-    for game_id, views in resolved_views.items():
+    for game_id, views in revealed_views.items():
         first = views[0][1]
         first_choices = {
             player.get("participant_id"): player.get("choice")
             for player in first.get("players", [])
         }
-        first_result = first.get("result")
-        first_winner = first_result.get("winner_participant_id") if isinstance(first_result, dict) else None
         for _, view in views[1:]:
             choices = {
                 player.get("participant_id"): player.get("choice")
                 for player in view.get("players", [])
             }
-            result = view.get("result")
-            winner = result.get("winner_participant_id") if isinstance(result, dict) else None
             if choices != first_choices:
-                fail(f"resolved game {game_id!r} has inconsistent choices across recipients")
-            if winner != first_winner:
-                fail(f"resolved game {game_id!r} has inconsistent winner across recipients")
+                fail(f"revealed game {game_id!r} has inconsistent choices across recipients")
 
     for first_index, first_table, first_game in game_creations:
         for second_index, second_table, second_game in game_creations:
@@ -593,107 +553,11 @@ def validate_scenario(
                 first_table == second_table
                 and first_game != second_game
                 and first_index < second_index
-                and resolved_first_step.get(first_game, second_index + 1) < second_index
+                and revealed_first_step.get(first_game, second_index + 1) < second_index
             ):
                 coverage.repeat_play_seen = True
 
     return errors, len(steps)
-
-
-def validate_outcomes(
-    path: Path,
-    document: dict[str, Any],
-    openapi: dict[str, Any],
-    validator: SchemaValidator,
-    coverage: Coverage,
-) -> tuple[list[str], int]:
-    """Validate RPS outcome fixtures across all choice pairs and perspectives."""
-    errors: list[str] = []
-    label = path.name
-
-    def fail(message: str) -> None:
-        errors.append(f"{label}: {message}")
-
-    if document.get("fixture_version") != 1:
-        fail("fixture_version must be 1")
-    if document.get("kind") != "outcomes":
-        fail("kind must be outcomes")
-    participants = document.get("participants")
-    if not isinstance(participants, list) or len(participants) != 2:
-        return errors + [f"{label}: participants must contain two ids"], 0
-    if not all(isinstance(item, str) and item for item in participants):
-        return errors + [f"{label}: participant ids must be non-empty strings"], 0
-    observer_id = document.get("observer_id")
-    if not isinstance(observer_id, str) or not observer_id:
-        fail("observer_id must be a non-empty string")
-    view_schema_name = document.get("view_schema")
-    components = openapi.get("components", {}).get("schemas", {})
-    if view_schema_name not in components:
-        return errors + [f"{label}: unknown view_schema {view_schema_name!r}"], 0
-    coverage.schemas.add(view_schema_name)
-    cases = document.get("cases")
-    if not isinstance(cases, list) or not cases:
-        return errors + [f"{label}: cases array is required"], 0
-
-    for index, case in enumerate(cases):
-        case_name = f"case {index + 1}"
-        if not isinstance(case, dict):
-            fail(f"{case_name} must be an object")
-            continue
-        choice_one = case.get("player_one_choice")
-        choice_two = case.get("player_two_choice")
-        if choice_one not in CHOICES or choice_two not in CHOICES:
-            fail(f"{case_name}: choices must be rock, paper or scissors")
-            continue
-        coverage.combinations.add((choice_one, choice_two))
-        expected_winner, outcome_one, outcome_two = rps_expected(choice_one, choice_two)
-        if case.get("winner_participant_id") != expected_winner:
-            fail(
-                f"{case_name}: winner_participant_id {case.get('winner_participant_id')!r} "
-                f"does not match expected {expected_winner!r}"
-            )
-        views = case.get("views")
-        if not isinstance(views, dict):
-            fail(f"{case_name}: views object is required")
-            continue
-        expected_view_keys = {participants[0], participants[1], observer_id}
-        if set(views) != expected_view_keys:
-            fail(f"{case_name}: views must contain both players and the observer")
-            continue
-        for view_name, view in views.items():
-            errors.extend(
-                f"{label}: {case_name}: {view_name}: {item}"
-                for item in validator.validate(
-                    view, components[view_schema_name], f"$views.{view_name}"
-                )
-            )
-            if not isinstance(view, dict):
-                continue
-            if view.get("winner_participant_id") != expected_winner:
-                fail(f"{case_name}: {view_name} winner does not match")
-            if view_name == participants[0]:
-                if view.get("your_outcome") != outcome_one:
-                    fail(f"{case_name}: player one outcome should be {outcome_one!r}")
-            elif view_name == participants[1]:
-                if view.get("your_outcome") != outcome_two:
-                    fail(f"{case_name}: player two outcome should be {outcome_two!r}")
-            elif view.get("your_outcome") is not None:
-                fail(f"{case_name}: observer outcome must be null")
-            if view.get("your_outcome") in {"win", "loss", "draw"}:
-                coverage.player_outcomes.add(view["your_outcome"])
-
-    expected_combinations = set()
-    for first in CHOICES:
-        for second in CHOICES:
-            expected_combinations.add((first, second))
-    missing_combinations = sorted(expected_combinations - coverage.combinations)
-    if missing_combinations:
-        fail(f"missing choice combinations {missing_combinations}")
-    for outcome in ("win", "loss", "draw"):
-        if outcome not in coverage.player_outcomes:
-            fail(f"missing player outcome {outcome!r}")
-
-    return errors, len(cases)
 
 
 def main() -> int:
@@ -703,7 +567,6 @@ def main() -> int:
         openapi = load_json(OPENAPI_PATH)
         lifecycle = load_json(LIFECYCLE_PATH)
         membership = load_json(MEMBERSHIP_PATH)
-        outcomes = load_json(OUTCOMES_PATH)
     except RuntimeError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
@@ -719,12 +582,8 @@ def main() -> int:
     membership_errors, membership_steps = validate_scenario(
         MEMBERSHIP_PATH, membership, openapi, validator, coverage
     )
-    outcome_errors, outcome_cases = validate_outcomes(
-        OUTCOMES_PATH, outcomes, openapi, validator, coverage
-    )
     errors.extend(lifecycle_errors)
     errors.extend(membership_errors)
-    errors.extend(outcome_errors)
 
     components = openapi.get("components", {}).get("schemas", {})
     expected_codes = set(components.get("ErrorCode", {}).get("enum", []))
@@ -734,18 +593,20 @@ def main() -> int:
     for reason in sorted(expected_reasons - coverage.conflict_reasons):
         errors.append(f"fixtures: missing conflict reason coverage for {reason!r}")
 
-    if not coverage.opponent_hidden_seen:
-        errors.append("fixtures: missing active hidden-choice check for an opponent")
-    if not coverage.observer_hidden_seen:
-        errors.append("fixtures: missing active hidden-choice check for an observer")
-    if not coverage.reconnect_seen:
-        errors.append("fixtures: missing reconnect state-fetch check")
-    if not coverage.repeat_play_seen:
-        errors.append("fixtures: missing repeat-play check")
-    if coverage.player_outcomes != {"win", "loss", "draw"}:
-        errors.append(
-            f"fixtures: player outcomes coverage incomplete: {sorted(coverage.player_outcomes)}"
-        )
+    required_coverage = {
+        "opponent_hidden_seen": "active hidden-choice check for an opponent",
+        "observer_hidden_seen": "active hidden-choice check for an observer",
+        "all_submitted_no_reveal_seen": "all players submitted without reveal check",
+        "three_plus_players_seen": "three or more players check",
+        "unauthorized_reveal_seen": "unauthorized reveal check",
+        "revealed_player_seen": "revealed state for a player",
+        "revealed_observer_seen": "revealed state for an observer",
+        "reconnect_seen": "reconnect state-fetch check",
+        "repeat_play_seen": "repeat-play check",
+    }
+    for attribute, description in required_coverage.items():
+        if not getattr(coverage, attribute):
+            errors.append(f"fixtures: missing {description}")
 
     if errors:
         for item in errors:
@@ -756,12 +617,12 @@ def main() -> int:
     print(
         "OK: "
         f"{stats['operations']} operations, {stats['schemas']} schemas, "
-        f"{lifecycle_steps + membership_steps} scenario steps, "
-        f"{outcome_cases} outcome cases"
+        f"{lifecycle_steps + membership_steps} scenario steps"
     )
     print(
-        "OK: coverage includes hidden choices for opponents and observers, "
-        "reconnect, repeat play, all RPS outcomes and all error codes"
+        "OK: coverage includes three or more players, all submitted without reveal, "
+        "hidden choices, unauthorized reveal, atomic reveal, reconnect, repeat play "
+        "and all error codes"
     )
     return 0
 

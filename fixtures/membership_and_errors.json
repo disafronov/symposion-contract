@@ -288,8 +288,7 @@
             "participant_id": "pt-organizer",
             "role": "observer"
           },
-          "players": [],
-          "result": null
+          "players": []
         }
       }
     },
@@ -318,8 +317,7 @@
               "submitted": false,
               "choice": null
             }
-          ],
-          "result": null
+          ]
         }
       }
     },
@@ -374,8 +372,7 @@
               "submitted": false,
               "choice": null
             }
-          ],
-          "result": null
+          ]
         }
       }
     },
@@ -409,8 +406,7 @@
               "submitted": false,
               "choice": null
             }
-          ],
-          "result": null
+          ]
         }
       }
     },
@@ -529,8 +525,7 @@
               "submitted": false,
               "choice": null
             }
-          ],
-          "result": null
+          ]
         }
       }
     },
