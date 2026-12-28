@@ -525,8 +525,9 @@
       "request": {
         "method": "POST",
         "path": "/v1/tables/tbl-1/games/game-1/actions",
-        "body_schema": "RpsActionRequest",
+        "body_schema": "GameActionRequest",
         "body": {
+          "game_type": "rock_paper_scissors",
           "action": "choose",
           "choice": "rock"
         }
@@ -548,8 +549,9 @@
       "request": {
         "method": "POST",
         "path": "/v1/tables/tbl-1/games/game-1/actions",
-        "body_schema": "RpsActionRequest",
+        "body_schema": "GameActionRequest",
         "body": {
+          "game_type": "rock_paper_scissors",
           "action": "choose",
           "choice": "paper"
         }
@@ -691,8 +693,9 @@
       "request": {
         "method": "POST",
         "path": "/v1/tables/tbl-1/games/game-1/actions",
-        "body_schema": "RpsActionRequest",
+        "body_schema": "GameActionRequest",
         "body": {
+          "game_type": "rock_paper_scissors",
           "action": "choose",
           "choice": "paper"
         }
@@ -735,8 +738,9 @@
       "request": {
         "method": "POST",
         "path": "/v1/tables/tbl-1/games/game-1/actions",
-        "body_schema": "RpsActionRequest",
+        "body_schema": "GameActionRequest",
         "body": {
+          "game_type": "rock_paper_scissors",
           "action": "choose",
           "choice": "scissors"
         }
@@ -761,8 +765,9 @@
       "request": {
         "method": "POST",
         "path": "/v1/tables/tbl-1/games/game-1/actions",
-        "body_schema": "RpsActionRequest",
+        "body_schema": "GameActionRequest",
         "body": {
+          "game_type": "rock_paper_scissors",
           "action": "choose",
           "choice": "scissors"
         }
@@ -805,8 +810,9 @@
       "request": {
         "method": "POST",
         "path": "/v1/tables/tbl-1/games/game-1/actions",
-        "body_schema": "RpsActionRequest",
+        "body_schema": "GameActionRequest",
         "body": {
+          "game_type": "rock_paper_scissors",
           "action": "choose",
           "choice": "rock"
         }
@@ -989,7 +995,7 @@
           "game_id": "game-1",
           "table_id": "tbl-1",
           "game_type": "rock_paper_scissors",
-          "status": "revealed",
+          "status": "completed",
           "you": {
             "participant_id": "pt-organizer",
             "role": "player"
@@ -1028,7 +1034,7 @@
           "game_id": "game-1",
           "table_id": "tbl-1",
           "game_type": "rock_paper_scissors",
-          "status": "revealed",
+          "status": "completed",
           "you": {
             "participant_id": "pt-alice",
             "role": "player"
@@ -1067,7 +1073,7 @@
           "game_id": "game-1",
           "table_id": "tbl-1",
           "game_type": "rock_paper_scissors",
-          "status": "revealed",
+          "status": "completed",
           "you": {
             "participant_id": "pt-carol",
             "role": "observer"
@@ -1106,7 +1112,7 @@
           "game_id": "game-1",
           "table_id": "tbl-1",
           "game_type": "rock_paper_scissors",
-          "status": "revealed",
+          "status": "completed",
           "you": {
             "participant_id": "pt-alice",
             "role": "player"
@@ -1297,8 +1303,9 @@
       "request": {
         "method": "POST",
         "path": "/v1/tables/tbl-1/games/game-2/actions",
-        "body_schema": "RpsActionRequest",
+        "body_schema": "GameActionRequest",
         "body": {
+          "game_type": "rock_paper_scissors",
           "action": "choose",
           "choice": "rock"
         }
@@ -1336,8 +1343,9 @@
       "request": {
         "method": "POST",
         "path": "/v1/tables/tbl-1/games/game-2/actions",
-        "body_schema": "RpsActionRequest",
+        "body_schema": "GameActionRequest",
         "body": {
+          "game_type": "rock_paper_scissors",
           "action": "choose",
           "choice": "paper"
         }
@@ -1383,7 +1391,7 @@
           "game_id": "game-2",
           "table_id": "tbl-1",
           "game_type": "rock_paper_scissors",
-          "status": "revealed",
+          "status": "completed",
           "you": {
             "participant_id": "pt-organizer",
             "role": "player"
@@ -1417,7 +1425,7 @@
           "game_id": "game-2",
           "table_id": "tbl-1",
           "game_type": "rock_paper_scissors",
-          "status": "revealed",
+          "status": "completed",
           "you": {
             "participant_id": "pt-alice",
             "role": "player"
@@ -1567,8 +1575,9 @@
       "request": {
         "method": "POST",
         "path": "/v1/tables/tbl-1/games/game-3/actions",
-        "body_schema": "RpsActionRequest",
+        "body_schema": "GameActionRequest",
         "body": {
+          "game_type": "rock_paper_scissors",
           "action": "choose",
           "choice": "scissors"
         }
@@ -1865,7 +1874,7 @@
           "game_id": "game-1",
           "table_id": "tbl-1",
           "game_type": "rock_paper_scissors",
-          "status": "revealed",
+          "status": "completed",
           "you": {
             "participant_id": "pt-alice",
             "role": "player"
@@ -1905,7 +1914,7 @@
             {
               "game_id": "game-1",
               "game_type": "rock_paper_scissors",
-              "status": "revealed",
+              "status": "completed",
               "player_ids": [
                 "pt-alice",
                 "pt-organizer",
@@ -1915,7 +1924,7 @@
             {
               "game_id": "game-2",
               "game_type": "rock_paper_scissors",
-              "status": "revealed",
+              "status": "completed",
               "player_ids": [
                 "pt-alice",
                 "pt-organizer"

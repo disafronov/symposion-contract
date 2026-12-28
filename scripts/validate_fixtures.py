@@ -3,9 +3,12 @@
 
 The validator uses only the Python standard library. It validates fixture
 payloads against the schemas in protocol/openapi.json, checks OpenAPI
-references and endpoint coverage, and enforces protocol invariants such as
-hidden-choice visibility before explicit reveal, organizer-only atomic reveal,
-three or more players, reconnect, repeat play and error coverage.
+references and endpoint coverage, verifies structural separation of table,
+generic game-session and rock-paper-scissors schemas, checks compatibility with
+unknown error values, and enforces protocol invariants such as hidden-choice
+visibility before explicit reveal, organizer-only atomic reveal, organizer table
+authority while observing, three or more players, reconnect, repeat play and
+error coverage.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OPENAPI_PATH = ROOT / "protocol" / "openapi.json"
 LIFECYCLE_PATH = ROOT / "fixtures" / "rps_lifecycle.json"
 MEMBERSHIP_PATH = ROOT / "fixtures" / "membership_and_errors.json"
+AUTHORITY_PATH = ROOT / "fixtures" / "rps_organizer_authority.json"
 
 EXPECTED_OPERATIONS = {
     ("/v1/protocol", "get"),
@@ -41,7 +45,7 @@ EXPECTED_OPERATIONS = {
     ("/v1/tables/{table_id}/games/{game_id}/cancel", "post"),
 }
 
-ANNOTATION_KEYWORDS = {"description", "title"}
+ANNOTATION_KEYWORDS = {"description", "title", "discriminator", "x-known-values"}
 SCHEMA_KEYWORDS = {
     "$ref",
     "type",
@@ -50,6 +54,10 @@ SCHEMA_KEYWORDS = {
     "oneOf",
     "anyOf",
     "allOf",
+    "not",
+    "if",
+    "then",
+    "else",
     "properties",
     "required",
     "items",
@@ -59,6 +67,8 @@ SCHEMA_KEYWORDS = {
     "pattern",
     "additionalProperties",
 } | ANNOTATION_KEYWORDS
+# Game-type-specific fields that must not be mandatory in generic session/player schemas.
+RPS_SPECIFIC_FIELDS = {"choice", "submitted", "revealed"}
 
 
 def load_json(path: Path) -> Any:
@@ -164,6 +174,18 @@ class SchemaValidator:
             for branch in schema["allOf"]:
                 errors.extend(self.validate(instance, branch, path))
 
+        if "not" in schema:
+            if not self.validate(instance, schema["not"], path):
+                errors.append(f"{path}: must not match the forbidden schema")
+
+        if "if" in schema:
+            condition_holds = not self.validate(instance, schema["if"], path)
+            if condition_holds:
+                if "then" in schema:
+                    errors.extend(self.validate(instance, schema["then"], path))
+            elif "else" in schema:
+                errors.extend(self.validate(instance, schema["else"], path))
+
         if isinstance(instance, dict):
             for required_key in schema.get("required", []):
                 if required_key not in instance:
@@ -215,6 +237,29 @@ def collect_refs(value: Any) -> list[str]:
         for item in value:
             refs.extend(collect_refs(item))
     return refs
+
+
+def collect_declared_properties(value: Any) -> set[str]:
+    """Collect property names declared anywhere inside a schema fragment."""
+    names: set[str] = set()
+    if isinstance(value, dict):
+        properties = value.get("properties")
+        if isinstance(properties, dict):
+            names.update(properties)
+        for item in value.values():
+            names.update(collect_declared_properties(item))
+    elif isinstance(value, list):
+        for item in value:
+            names.update(collect_declared_properties(item))
+    return names
+
+
+def known_values(schema: dict[str, Any]) -> list[str]:
+    """Return documented known values for an open extensible identifier schema."""
+    values = schema.get("x-known-values")
+    if isinstance(values, list):
+        return [item for item in values if isinstance(item, str)]
+    return []
 
 
 def validate_openapi(document: dict[str, Any]) -> tuple[list[str], dict[str, int]]:
@@ -280,6 +325,261 @@ def validate_openapi(document: dict[str, Any]) -> tuple[list[str], dict[str, int
     return errors, stats
 
 
+def validate_architecture(document: dict[str, Any], validator: SchemaValidator) -> list[str]:
+    """Verify table, generic session and RPS-specific contract boundaries structurally."""
+    errors: list[str] = []
+    schemas = document.get("components", {}).get("schemas", {})
+    if not isinstance(schemas, dict):
+        return ["openapi.json: missing component schemas for architecture checks"]
+
+    def require(name: str) -> dict[str, Any] | None:
+        schema = schemas.get(name)
+        if not isinstance(schema, dict):
+            errors.append(f"openapi.json: missing component schema {name!r}")
+            return None
+        return schema
+
+    table_schemas = [
+        "TableMember",
+        "TableView",
+        "Invitation",
+        "InvitationList",
+        "AcceptInvitationRequest",
+    ]
+    generic_session_schemas = [
+        "GameType",
+        "GameStatus",
+        "GameRole",
+        "YouView",
+        "PlayerView",
+        "GameSessionView",
+        "GenericGameView",
+        "GameSummary",
+        "GameList",
+        "CreateGameRequest",
+    ]
+    game_specific_schemas = [
+        "RpsChoice",
+        "NullableRpsChoice",
+        "RpsPlayerView",
+        "RpsGameView",
+        "RpsActionRequest",
+    ]
+
+    generic_names = table_schemas + generic_session_schemas
+    for name in generic_names:
+        schema = require(name)
+        if schema is None:
+            continue
+        refs = collect_refs(schema)
+        if any("/Rps" in ref for ref in refs):
+            errors.append(f"openapi.json: generic schema {name!r} must not reference game-specific schema")
+        if name in table_schemas and any("/Game" in ref or "/Rps" in ref for ref in refs):
+            errors.append(f"openapi.json: table schema {name!r} must not reference game-session or game-specific schemas")
+        leaked = collect_declared_properties(schema) & RPS_SPECIFIC_FIELDS
+        if leaked:
+            errors.append(
+                f"openapi.json: generic schema {name!r} declares game-specific fields {sorted(leaked)}"
+            )
+
+    status_schema = require("GameStatus")
+    if status_schema is not None:
+        status_values = set(status_schema.get("enum", []))
+        expected_statuses = {"open", "active", "completed", "cancelled"}
+        if "revealed" in status_values:
+            errors.append("openapi.json: generic GameStatus must not contain RPS-specific revealed status")
+        if status_values != expected_statuses:
+            errors.append(
+                f"openapi.json: generic GameStatus must define {sorted(expected_statuses)}, got {sorted(status_values)}"
+            )
+
+    player_schema = require("PlayerView")
+    if player_schema is not None:
+        if set(player_schema.get("properties", {})) != {"participant_id"}:
+            errors.append("openapi.json: generic PlayerView must only define participant_id")
+        if player_schema.get("required") != ["participant_id"]:
+            errors.append("openapi.json: generic PlayerView must require only participant_id")
+
+    # Table operations must not depend on game-specific response schemas.
+    paths = document.get("paths", {})
+    table_operation_paths = [
+        ("/v1/tables", "post"),
+        ("/v1/tables/{table_id}", "get"),
+        ("/v1/tables/{table_id}/invitations", "post"),
+        ("/v1/tables/{table_id}/invitations", "get"),
+        ("/v1/tables/{table_id}/invitations/{invitation_id}", "delete"),
+        ("/v1/invitations/accept", "post"),
+        ("/v1/tables/{table_id}/members/{participant_id}", "delete"),
+        ("/v1/tables/{table_id}/close", "post"),
+    ]
+    for path, method in table_operation_paths:
+        operation = paths.get(path, {}).get(method)
+        if not isinstance(operation, dict):
+            continue
+        refs = collect_refs(operation)
+        if any("/Game" in ref or "/Rps" in ref for ref in refs):
+            errors.append(f"openapi.json: table operation {method.upper()} {path} must not reference game schemas")
+
+    game_view = require("GameView")
+    if game_view is not None:
+        discriminator = game_view.get("discriminator", {})
+        if not isinstance(discriminator, dict):
+            discriminator = {}
+        mapping = discriminator.get("mapping", {})
+        if not isinstance(mapping, dict):
+            mapping = {}
+        if discriminator.get("propertyName") != "game_type":
+            errors.append("openapi.json: GameView discriminator must use propertyName game_type")
+        if mapping.get("rock_paper_scissors") != "#/components/schemas/RpsGameView":
+            errors.append("openapi.json: GameView discriminator must map rock_paper_scissors to RpsGameView")
+        one_of_refs = {
+            branch.get("$ref")
+            for branch in game_view.get("oneOf", [])
+            if isinstance(branch, dict)
+        }
+        if "#/components/schemas/RpsGameView" not in one_of_refs:
+            errors.append("openapi.json: GameView oneOf must include RpsGameView")
+        if "#/components/schemas/GenericGameView" not in one_of_refs:
+            errors.append("openapi.json: GameView oneOf must include generic fallback view")
+
+    rps_view = require("RpsGameView")
+    if rps_view is not None:
+        refs = collect_refs(rps_view)
+        if "#/components/schemas/GameSessionView" not in refs:
+            errors.append("openapi.json: RpsGameView must extend GameSessionView")
+        if "#/components/schemas/RpsPlayerView" not in refs:
+            errors.append("openapi.json: RpsGameView must reference RpsPlayerView")
+
+    rps_player = require("RpsPlayerView")
+    if rps_player is not None:
+        refs = collect_refs(rps_player)
+        if "#/components/schemas/PlayerView" not in refs:
+            errors.append("openapi.json: RpsPlayerView must extend generic PlayerView")
+        if not (collect_declared_properties(rps_player) >= {"submitted", "choice"}):
+            errors.append("openapi.json: RpsPlayerView must declare submitted and choice")
+
+    rps_action = require("RpsActionRequest")
+    if rps_action is not None:
+        properties = rps_action.get("properties", {})
+        if not isinstance(properties, dict) or properties.get("game_type", {}).get("const") != "rock_paper_scissors":
+            errors.append("openapi.json: RpsActionRequest must use game_type const discriminator")
+        if set(rps_action.get("required", [])) != {"game_type", "action", "choice"}:
+            errors.append("openapi.json: RpsActionRequest must require game_type, action and choice")
+
+    action_request = require("GameActionRequest")
+    if action_request is not None:
+        mapping = action_request.get("discriminator", {}).get("mapping", {})
+        if mapping.get("rock_paper_scissors") != "#/components/schemas/RpsActionRequest":
+            errors.append("openapi.json: GameActionRequest discriminator must map rock_paper_scissors")
+
+    reveal_operation = paths.get("/v1/tables/{table_id}/games/{game_id}/reveal", {}).get("post")
+    if isinstance(reveal_operation, dict):
+        if "rps" not in reveal_operation.get("tags", []):
+            errors.append("openapi.json: reveal operation must be tagged as RPS-specific")
+        if "#/components/schemas/RpsGameView" not in collect_refs(reveal_operation):
+            errors.append("openapi.json: reveal operation must respond with RpsGameView")
+    actions_operation = paths.get("/v1/tables/{table_id}/games/{game_id}/actions", {}).get("post")
+    if isinstance(actions_operation, dict):
+        if "#/components/schemas/GameActionRequest" not in collect_refs(actions_operation):
+            errors.append("openapi.json: actions operation must use discriminated GameActionRequest")
+
+    # Adding a future game type must not require RPS fields in generic session/player payloads.
+    future_view = {
+        "game_id": "game-future",
+        "table_id": "tbl-future",
+        "game_type": "future_game_type",
+        "status": "open",
+        "you": {"participant_id": "pt-future", "role": "observer"},
+        "players": [{"participant_id": "pt-future"}],
+    }
+    if game_view is not None:
+        future_errors = validator.validate(future_view, game_view, "$future_game")
+        for item in future_errors:
+            errors.append(f"openapi.json: future game view must validate with generic fields only: {item}")
+
+    for name in game_specific_schemas:
+        require(name)
+    for name, schema in schemas.items():
+        if not isinstance(schema, dict):
+            continue
+        leaked = collect_declared_properties(schema) & RPS_SPECIFIC_FIELDS
+        if leaked and not name.startswith("Rps"):
+            errors.append(
+                f"openapi.json: non-RPS schema {name!r} declares RPS-specific fields {sorted(leaked)}"
+            )
+
+    return errors
+
+
+def validate_compatibility(document: dict[str, Any], validator: SchemaValidator) -> list[str]:
+    """Check open extensible error values and required conflict reason semantics."""
+    errors: list[str] = []
+    schemas = document.get("components", {}).get("schemas", {})
+    envelope = schemas.get("ErrorEnvelope")
+    if not isinstance(envelope, dict):
+        return ["openapi.json: missing ErrorEnvelope schema"]
+
+    for name in ("ErrorCode", "ConflictReason"):
+        schema = schemas.get(name)
+        if not isinstance(schema, dict):
+            errors.append(f"openapi.json: missing {name} schema")
+            continue
+        if "enum" in schema:
+            errors.append(f"openapi.json: {name} must be open for future compatible values, not a closed enum")
+        if not schema.get("pattern"):
+            errors.append(f"openapi.json: {name} must define an identifier pattern for future values")
+        values = known_values(schema)
+        if not values:
+            errors.append(f"openapi.json: {name} must document known values in x-known-values")
+
+    accepted_cases = {
+        "unknown error code and reason with additive fields": {
+            "error": {
+                "code": "future_error_code",
+                "message": "Future compatible error.",
+                "details": {"reason": "future_reason", "additive": "ignored"},
+                "additive": "ignored",
+            },
+            "additive": "ignored",
+        },
+        "unknown conflict reason with known code": {
+            "error": {
+                "code": "conflict",
+                "message": "Future compatible conflict.",
+                "details": {"reason": "future_reason"},
+            }
+        },
+        "known conflict with known reason": {
+            "error": {
+                "code": "conflict",
+                "message": "Conflict.",
+                "details": {"reason": "table_closed"},
+            }
+        },
+    }
+    for label, payload in accepted_cases.items():
+        case_errors = validator.validate(payload, envelope, "$compat")
+        if case_errors:
+            errors.append(f"openapi.json: error schema must accept {label}: {case_errors[0]}")
+
+    rejected_cases = {
+        "conflict without details": {
+            "error": {"code": "conflict", "message": "Missing details."}
+        },
+        "conflict without required details.reason": {
+            "error": {"code": "conflict", "message": "Missing reason.", "details": {}}
+        },
+        "non-identifier error code": {
+            "error": {"code": "Future-Code", "message": "Invalid identifier."}
+        },
+    }
+    for label, payload in rejected_cases.items():
+        if not validator.validate(payload, envelope, "$compat"):
+            errors.append(f"openapi.json: error schema must reject {label}")
+
+    return errors
+
+
 def error_code_and_reason(body: Any) -> tuple[str | None, str | None]:
     """Extract error code and conflict reason from an error envelope body."""
     if not isinstance(body, dict):
@@ -307,8 +607,10 @@ class Coverage:
         self.all_submitted_no_reveal_seen = False
         self.three_plus_players_seen = False
         self.unauthorized_reveal_seen = False
-        self.revealed_player_seen = False
-        self.revealed_observer_seen = False
+        self.organizer_observer_reveal_seen = False
+        self.organizer_observer_action_rejected_seen = False
+        self.completed_player_seen = False
+        self.completed_observer_seen = False
         self.reconnect_seen = False
         self.repeat_play_seen = False
 
@@ -356,6 +658,7 @@ def validate_scenario(
 
     components = openapi.get("components", {}).get("schemas", {})
     request_signatures: dict[tuple[str | None, str, str], list[Any]] = {}
+    organizer_ids: set[str] = set()
     game_creations: list[tuple[int, str, str]] = []
     revealed_first_step: dict[str, int] = {}
     revealed_views: dict[str, list[tuple[int, dict[str, Any]]]] = {}
@@ -438,8 +741,23 @@ def validate_scenario(
             if "body" in expect:
                 fail(f"{step_name}: expect.body requires expect.schema")
 
+        actor_id = actor_ids.get(actor) if isinstance(actor, str) else None
+        if isinstance(expect.get("body"), dict) and isinstance(expect["body"].get("organizer_id"), str):
+            organizer_ids.add(expect["body"]["organizer_id"])
+
         if method == "POST" and req_path.endswith("/reveal") and status == 403:
             coverage.unauthorized_reveal_seen = True
+
+        if (
+            method == "POST"
+            and req_path.endswith("/actions")
+            and status == 403
+            and actor_id in organizer_ids
+            and isinstance(expect.get("body"), dict)
+        ):
+            code, _ = error_code_and_reason(expect["body"])
+            if code == "not_a_player":
+                coverage.organizer_observer_action_rejected_seen = True
 
         if "schema" in expect and expect["schema"] == "GameView":
             body = expect["body"]
@@ -458,64 +776,68 @@ def validate_scenario(
             players = body.get("players", [])
             if len(players) >= 3:
                 coverage.three_plus_players_seen = True
+            if method == "POST" and req_path.endswith("/reveal") and status == 200:
+                if viewer_role == "observer" and actor_id in organizer_ids:
+                    coverage.organizer_observer_reveal_seen = True
 
-            if game_status == "open":
-                for player in players:
-                    if player.get("submitted") is not False or player.get("choice") is not None:
-                        fail(f"{step_name}: open game must not expose choices")
-            elif game_status in {"active", "cancelled"}:
-                for player in players:
-                    owner = player.get("participant_id") == viewer_id
-                    submitted = player.get("submitted")
-                    choice = player.get("choice")
-                    if not isinstance(submitted, bool):
-                        continue
-                    if not submitted and choice is not None:
-                        fail(f"{step_name}: unsubmitted player exposes a choice")
-                    if not owner and choice is not None:
-                        fail(f"{step_name}: hidden choice leaked to {actor}")
-                    if owner and submitted and choice is None:
-                        fail(f"{step_name}: player cannot see own submitted choice")
-                    if owner and not submitted and choice is not None:
-                        fail(f"{step_name}: unsubmitted owner exposes a choice")
-                if game_status == "active":
-                    if viewer_role == "observer" and all(
-                        player.get("choice") is None for player in players
-                    ) and any(player.get("submitted") for player in players):
-                        coverage.observer_hidden_seen = True
+            if body.get("game_type") == "rock_paper_scissors":
+                if game_status == "open":
+                    for player in players:
+                        if player.get("submitted") is not False or player.get("choice") is not None:
+                            fail(f"{step_name}: open game must not expose choices")
+                elif game_status in {"active", "cancelled"}:
+                    for player in players:
+                        owner = player.get("participant_id") == viewer_id
+                        submitted = player.get("submitted")
+                        choice = player.get("choice")
+                        if not isinstance(submitted, bool):
+                            continue
+                        if not submitted and choice is not None:
+                            fail(f"{step_name}: unsubmitted player exposes a choice")
+                        if not owner and choice is not None:
+                            fail(f"{step_name}: hidden choice leaked to {actor}")
+                        if owner and submitted and choice is None:
+                            fail(f"{step_name}: player cannot see own submitted choice")
+                        if owner and not submitted and choice is not None:
+                            fail(f"{step_name}: unsubmitted owner exposes a choice")
+                    if game_status == "active":
+                        if viewer_role == "observer" and all(
+                            player.get("choice") is None for player in players
+                        ) and any(player.get("submitted") for player in players):
+                            coverage.observer_hidden_seen = True
+                        if viewer_role == "player":
+                            for player in players:
+                                if (
+                                    player.get("participant_id") != viewer_id
+                                    and player.get("submitted") is True
+                                    and player.get("choice") is None
+                                ):
+                                    coverage.opponent_hidden_seen = True
+                        if len(players) >= 2 and all(
+                            player.get("submitted") is True for player in players
+                        ):
+                            coverage.all_submitted_no_reveal_seen = True
+                elif game_status == "completed":
+                    for player in players:
+                        if player.get("submitted") is not True:
+                            fail(f"{step_name}: completed game requires all players submitted")
+                        if player.get("choice") is None:
+                            fail(f"{step_name}: completed game must show every submitted choice")
                     if viewer_role == "player":
-                        for player in players:
-                            if (
-                                player.get("participant_id") != viewer_id
-                                and player.get("submitted") is True
-                                and player.get("choice") is None
-                            ):
-                                coverage.opponent_hidden_seen = True
-                    if len(players) >= 2 and all(
-                        player.get("submitted") is True for player in players
-                    ):
-                        coverage.all_submitted_no_reveal_seen = True
-            elif game_status == "revealed":
-                for player in players:
-                    if player.get("submitted") is not True:
-                        fail(f"{step_name}: revealed game requires all players submitted")
-                    if player.get("choice") is None:
-                        fail(f"{step_name}: revealed game must show every submitted choice")
-                if viewer_role == "player":
-                    coverage.revealed_player_seen = True
-                elif viewer_role == "observer":
-                    coverage.revealed_observer_seen = True
-                game_id = body.get("game_id")
-                revealed_views.setdefault(game_id, []).append((index, body))
-                revealed_first_step.setdefault(game_id, index)
-            else:
-                fail(f"{step_name}: unexpected game status {game_status!r}")
+                        coverage.completed_player_seen = True
+                    elif viewer_role == "observer":
+                        coverage.completed_observer_seen = True
+                    game_id = body.get("game_id")
+                    revealed_views.setdefault(game_id, []).append((index, body))
+                    revealed_first_step.setdefault(game_id, index)
+                else:
+                    fail(f"{step_name}: unexpected game status {game_status!r}")
 
         if "schema" in expect and expect["schema"] == "GameView":
             game_status = expect["body"].get("status")
             if method == "POST" and req_path.endswith("/reveal") and status == 200:
-                if game_status != "revealed":
-                    fail(f"{step_name}: successful reveal must return revealed status")
+                if game_status != "completed":
+                    fail(f"{step_name}: successful reveal must return completed status")
 
         if method == "POST" and req_path.endswith("/games") and status == 201:
             body = expect.get("body")
@@ -567,6 +889,7 @@ def main() -> int:
         openapi = load_json(OPENAPI_PATH)
         lifecycle = load_json(LIFECYCLE_PATH)
         membership = load_json(MEMBERSHIP_PATH)
+        authority = load_json(AUTHORITY_PATH)
     except RuntimeError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
@@ -574,6 +897,8 @@ def main() -> int:
     openapi_errors, stats = validate_openapi(openapi)
     errors.extend(openapi_errors)
     validator = SchemaValidator(openapi)
+    errors.extend(validate_architecture(openapi, validator))
+    errors.extend(validate_compatibility(openapi, validator))
     coverage = Coverage()
 
     lifecycle_errors, lifecycle_steps = validate_scenario(
@@ -582,12 +907,16 @@ def main() -> int:
     membership_errors, membership_steps = validate_scenario(
         MEMBERSHIP_PATH, membership, openapi, validator, coverage
     )
+    authority_errors, authority_steps = validate_scenario(
+        AUTHORITY_PATH, authority, openapi, validator, coverage
+    )
     errors.extend(lifecycle_errors)
     errors.extend(membership_errors)
+    errors.extend(authority_errors)
 
     components = openapi.get("components", {}).get("schemas", {})
-    expected_codes = set(components.get("ErrorCode", {}).get("enum", []))
-    expected_reasons = set(components.get("ConflictReason", {}).get("enum", []))
+    expected_codes = set(known_values(components.get("ErrorCode", {})))
+    expected_reasons = set(known_values(components.get("ConflictReason", {})))
     for code in sorted(expected_codes - coverage.error_codes):
         errors.append(f"fixtures: missing error code coverage for {code!r}")
     for reason in sorted(expected_reasons - coverage.conflict_reasons):
@@ -599,8 +928,10 @@ def main() -> int:
         "all_submitted_no_reveal_seen": "all players submitted without reveal check",
         "three_plus_players_seen": "three or more players check",
         "unauthorized_reveal_seen": "unauthorized reveal check",
-        "revealed_player_seen": "revealed state for a player",
-        "revealed_observer_seen": "revealed state for an observer",
+        "organizer_observer_reveal_seen": "organizer-as-observer reveal check",
+        "organizer_observer_action_rejected_seen": "organizer-as-observer player-action rejection check",
+        "completed_player_seen": "completed revealed state for a player",
+        "completed_observer_seen": "completed revealed state for an observer",
         "reconnect_seen": "reconnect state-fetch check",
         "repeat_play_seen": "repeat-play check",
     }
@@ -617,12 +948,12 @@ def main() -> int:
     print(
         "OK: "
         f"{stats['operations']} operations, {stats['schemas']} schemas, "
-        f"{lifecycle_steps + membership_steps} scenario steps"
+        f"{lifecycle_steps + membership_steps + authority_steps} scenario steps"
     )
     print(
-        "OK: coverage includes three or more players, all submitted without reveal, "
-        "hidden choices, unauthorized reveal, atomic reveal, reconnect, repeat play "
-        "and all error codes"
+        "OK: contract layers are separated, unknown error values are accepted, and coverage includes "
+        "three or more players, all submitted without reveal, hidden choices, unauthorized reveal, "
+        "organizer-as-observer reveal, atomic reveal, reconnect, repeat play and all known error values"
     )
     return 0
 
