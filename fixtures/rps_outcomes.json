@@ -1,0 +1,184 @@
+{
+  "fixture_version": 1,
+  "kind": "outcomes",
+  "description": "All nine rock-paper-scissors choice pairs with expected winner and recipient-specific result views.",
+  "view_schema": "ResultView",
+  "participants": [
+    "player-one",
+    "player-two"
+  ],
+  "observer_id": "observer",
+  "cases": [
+    {
+      "player_one_choice": "rock",
+      "player_two_choice": "rock",
+      "winner_participant_id": null,
+      "views": {
+        "player-one": {
+          "winner_participant_id": null,
+          "your_outcome": "draw"
+        },
+        "player-two": {
+          "winner_participant_id": null,
+          "your_outcome": "draw"
+        },
+        "observer": {
+          "winner_participant_id": null,
+          "your_outcome": null
+        }
+      }
+    },
+    {
+      "player_one_choice": "rock",
+      "player_two_choice": "paper",
+      "winner_participant_id": "player-two",
+      "views": {
+        "player-one": {
+          "winner_participant_id": "player-two",
+          "your_outcome": "loss"
+        },
+        "player-two": {
+          "winner_participant_id": "player-two",
+          "your_outcome": "win"
+        },
+        "observer": {
+          "winner_participant_id": "player-two",
+          "your_outcome": null
+        }
+      }
+    },
+    {
+      "player_one_choice": "rock",
+      "player_two_choice": "scissors",
+      "winner_participant_id": "player-one",
+      "views": {
+        "player-one": {
+          "winner_participant_id": "player-one",
+          "your_outcome": "win"
+        },
+        "player-two": {
+          "winner_participant_id": "player-one",
+          "your_outcome": "loss"
+        },
+        "observer": {
+          "winner_participant_id": "player-one",
+          "your_outcome": null
+        }
+      }
+    },
+    {
+      "player_one_choice": "paper",
+      "player_two_choice": "rock",
+      "winner_participant_id": "player-one",
+      "views": {
+        "player-one": {
+          "winner_participant_id": "player-one",
+          "your_outcome": "win"
+        },
+        "player-two": {
+          "winner_participant_id": "player-one",
+          "your_outcome": "loss"
+        },
+        "observer": {
+          "winner_participant_id": "player-one",
+          "your_outcome": null
+        }
+      }
+    },
+    {
+      "player_one_choice": "paper",
+      "player_two_choice": "paper",
+      "winner_participant_id": null,
+      "views": {
+        "player-one": {
+          "winner_participant_id": null,
+          "your_outcome": "draw"
+        },
+        "player-two": {
+          "winner_participant_id": null,
+          "your_outcome": "draw"
+        },
+        "observer": {
+          "winner_participant_id": null,
+          "your_outcome": null
+        }
+      }
+    },
+    {
+      "player_one_choice": "paper",
+      "player_two_choice": "scissors",
+      "winner_participant_id": "player-two",
+      "views": {
+        "player-one": {
+          "winner_participant_id": "player-two",
+          "your_outcome": "loss"
+        },
+        "player-two": {
+          "winner_participant_id": "player-two",
+          "your_outcome": "win"
+        },
+        "observer": {
+          "winner_participant_id": "player-two",
+          "your_outcome": null
+        }
+      }
+    },
+    {
+      "player_one_choice": "scissors",
+      "player_two_choice": "rock",
+      "winner_participant_id": "player-two",
+      "views": {
+        "player-one": {
+          "winner_participant_id": "player-two",
+          "your_outcome": "loss"
+        },
+        "player-two": {
+          "winner_participant_id": "player-two",
+          "your_outcome": "win"
+        },
+        "observer": {
+          "winner_participant_id": "player-two",
+          "your_outcome": null
+        }
+      }
+    },
+    {
+      "player_one_choice": "scissors",
+      "player_two_choice": "paper",
+      "winner_participant_id": "player-one",
+      "views": {
+        "player-one": {
+          "winner_participant_id": "player-one",
+          "your_outcome": "win"
+        },
+        "player-two": {
+          "winner_participant_id": "player-one",
+          "your_outcome": "loss"
+        },
+        "observer": {
+          "winner_participant_id": "player-one",
+          "your_outcome": null
+        }
+      }
+    },
+    {
+      "player_one_choice": "scissors",
+      "player_two_choice": "scissors",
+      "winner_participant_id": null,
+      "views": {
+        "player-one": {
+          "winner_participant_id": null,
+          "your_outcome": "draw"
+        },
+        "player-two": {
+          "winner_participant_id": null,
+          "your_outcome": "draw"
+        },
+        "observer": {
+          "winner_participant_id": null,
+          "your_outcome": null
+        }
+      }
+    }
+  ]
+}
