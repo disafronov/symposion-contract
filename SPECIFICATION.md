@@ -14,7 +14,11 @@ Client and server are independently deployed containerized services. The contrac
 
 ## Domain boundaries
 
-A table is a provisioned space for shared play. A game session is an instance of a game at a table. Completing a game does not inherently close the table.
+A table is a game-independent session of shared presence for a group of people. Its identity persists as participants join or leave and as games change. A table is not an instance of, or bound to, any particular game.
+
+A game session is an instance of a game within the context of a table, with its own lifecycle. Participants can play different games at the same table without recreating it. Completing a game does not inherently close the table.
+
+The table contract must not encode game-specific rules, player counts, roles, turns, rounds, teams or victory conditions. Each game defines its own participation requirements, actions and rules. The table abstraction must not constrain which games can be supported; this does not require a universal game engine or implementation of every game.
 
 A participant is a user participating at a table. An organizer manages the table, not the game rules or outcomes. An organizer may participate under exactly the same game rules as other players.
 
