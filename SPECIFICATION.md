@@ -10,36 +10,48 @@ Symposion provides digital tables for people playing together in person. It auto
 - [Server](https://github.com/disafronov/symposion-server): authoritative table and game state, rule enforcement, identity integration and access control.
 - [Client](https://github.com/disafronov/symposion-client): presents authorized state and submits user intentions. It does not determine authoritative outcomes.
 
-Client and server are independently deployed containerized services. The contract is independently released. Both implementations must conform to a compatible contract version.
+Client and server are independently deployed containerized services. The contract is independently released. Both implementations must conform to a compatible contract version as defined under [Versioning and compatibility](#versioning-and-compatibility).
+
+The first interoperable wire contract is specified in [protocol/PROTOCOL.md](protocol/PROTOCOL.md), with machine-readable OpenAPI 3.1 schemas in [protocol/openapi.json](protocol/openapi.json) and executable validation fixtures in [fixtures/](fixtures/).
 
 ## Domain boundaries
 
 A table is a game-independent session of shared presence for a group of people. Its identity persists as participants join or leave and as games change. A table is not an instance of, or bound to, any particular game.
 
-A game session is an instance of a game within the context of a table, with its own lifecycle. Participants can play different games at the same table without recreating it. Completing a game does not inherently close the table.
+A game session is an instance of a game within the context of a table, with its own lifecycle and game-defined participation requirements. Participants can play different games at the same table without recreating it. Completing a game does not inherently close the table.
 
 The table contract must not encode game-specific rules, player counts, roles, turns, rounds, teams or victory conditions. Each game defines its own participation requirements, actions and rules. The table abstraction must not constrain which games can be supported; this does not require a universal game engine or implementation of every game.
 
-A participant is a user participating at a table. An organizer manages the table, not the game rules or outcomes. An organizer may participate under exactly the same game rules as other players.
+A table participant (table member) is a user participating at a table. A game player is a table participant who is admitted to play a particular game session under that game's rules. Table membership does not imply game player membership. A table participant who is not a player of a game session is an observer of that session: they may receive recipient-specific state allowed by the game's visibility rules, but they cannot submit game actions.
 
-Game actions express intentions; the server validates them against identity, permissions, current state and game rules. State exposed to each participant must respect the information visibility rules of the game.
+An organizer manages the table, not the game rules or outcomes. An organizer is a table participant and may become a game player under exactly the same game rules as other players. Table management permissions do not grant game action privileges or change game outcomes.
+
+Game actions express intentions; the server validates them against identity, permissions, current state and game rules. State exposed to each participant must respect the information visibility rules of the game and may differ per recipient.
 
 Table management and gameplay are distinct logical interfaces, not necessarily distinct services. Table invitations may be represented as links or QR codes. Displaying an invitation on a shared screen is optional and requires no dedicated display client.
 
 ## Identity and access
 
-Authentication and authorization integrations must not dictate the domain model. Telegram is an initial external integration, not a prerequisite of the core protocol. Provider-specific credentials and identifiers belong at the integration boundary. Symposion determines table and game permissions.
+Authentication and authorization integrations must not dictate the domain model. Telegram is an initial external integration, not a prerequisite of the core protocol. Provider-specific credentials and identifiers belong at the integration boundary. Symposion determines table and game permissions and uses provider-independent participant identifiers in the protocol.
 
-Participants play free of charge. Table provisioning may have a separate access policy, including paid organizer access and sponsor-funded capacity. Funding does not grant gameplay privileges. Pricing, quotas and payment implementation are deferred.
+Participants play free of charge. Table provisioning may have a separate access policy, including paid organizer access and sponsor-funded capacity for non-reference deployments. Funding does not grant gameplay privileges. Pricing, quotas and payment implementation are deferred, and no such policy may restrict rock-paper-scissors.
 
 ## Permanent reference game
 
-Rock-paper-scissors is a permanent, fully free game for both organizers and participants, without payment, sponsorship or advertising requirements. It must remain part of every deployment, including production, and use the same contract and runtime path as other games. It is a real user-facing game, not a test-only bypass.
+Rock-paper-scissors is a permanent, fully free game for both organizers and participants, without payment, sponsorship or advertising requirements. Table provisioning for rock-paper-scissors is free in every deployment, including production: paid organizer access, sponsor-funded capacity restrictions, advertising and sponsorship must not apply to rock-paper-scissors tables or gameplay. It must remain part of every deployment, including production, and use the same contract and runtime path as other games. It is a real user-facing game, not a test-only bypass.
 
-Two players independently submit rock, paper or scissors. Neither receives the other's choice before resolution. The server determines the outcome using standard rules, including draws. The reference scenario must exercise table creation, invitation, joining, authorized state, action submission, resolution, reconnection and repeat play.
+Two game players independently submit rock, paper or scissors. Neither receives the other's choice before resolution. The server determines the outcome using standard rules, including draws. The reference scenario must exercise table creation, invitation, joining, authorized state, action submission, resolution, reconnection and repeat play.
 
 Automated end-to-end and post-deployment checks should exercise this scenario through the ordinary interfaces, using isolated test sessions.
 
+## Versioning and compatibility
+
+The contract repository is independently released through the existing semantic release workflow. Consumers pin an exact contract release independently; consumers do not have to share the same contract release version.
+
+The wire protocol major version is part of the endpoint path (`/v1`) and is advertised by the server. Within one wire major version, contract releases are backward compatible: optional fields, endpoints, game types, actions and error codes may be added, but existing field meanings, required fields, status codes and documented error semantics do not change. Breaking changes require a new wire major version and a new contract major release.
+
+Clients and servers must ignore unknown JSON object fields, must not depend on object field ordering, and must handle future game types and unknown error codes without misinterpreting them. A server and client that do not share a supported wire major version must not interoperate and must fail closed rather than silently guessing compatibility.
+
 ## Deferred decisions
 
-Wire protocol, transport, schemas, implementation languages, persistence, resource limits, exact table lifecycle transitions and deployment configuration remain to be specified. This document establishes semantic boundaries rather than inventing those details in advance.
+Implementation languages, persistence, resource limits, deployment configuration and future wire protocol major versions remain to be specified. The first wire protocol transport, schemas, table lifecycle transitions and RPS semantics are defined in [protocol/PROTOCOL.md](protocol/PROTOCOL.md). This document establishes semantic boundaries; the linked protocol defines the first interoperable realization.
