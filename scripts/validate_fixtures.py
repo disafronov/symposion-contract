@@ -22,6 +22,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 OPENAPI_PATH = ROOT / "protocol" / "openapi.json"
+PROFILE_ARTIFACT_PATH = ROOT / "profiles" / "rock_paper_scissors.json"
 FIXTURE_PATHS = [
     ROOT / "fixtures" / "rps_reference_workflow.json",
     ROOT / "fixtures" / "manual_requests.json",
@@ -47,8 +48,6 @@ EXPECTED_OPERATIONS = {
     ("/v3/invitations/accept", "post"),
     ("/v3/tables/{table_id}/members/{participant_id}", "delete"),
     ("/v3/tables/{table_id}/close", "post"),
-    ("/v3/tables/{table_id}/profiles", "get"),
-    ("/v3/tables/{table_id}/profiles/{profile_id}", "get"),
     ("/v3/tables/{table_id}/requests", "get"),
     ("/v3/tables/{table_id}/requests", "post"),
     ("/v3/tables/{table_id}/requests/{request_id}", "get"),
@@ -97,7 +96,7 @@ FORBIDDEN_DISCRIMINATORS = {
     "result",
     "current_game_id",
 }
-FORBIDDEN_SCHEMA_PREFIXES = ("Rps", "Game", "Player", "Round", "Session")
+FORBIDDEN_SCHEMA_PREFIXES = ("Rps", "Game", "Player", "Profile", "Round", "Session")
 
 
 def load_json(path: Path) -> Any:
@@ -325,8 +324,8 @@ def validate_openapi(document: dict[str, Any]) -> tuple[list[str], dict[str, int
     for path, path_item in paths.items():
         if not path.startswith("/v3/"):
             errors.append(f"openapi.json: path {path!r} must be under /v3/")
-        if any(segment in path for segment in ("/games", "/players", "/rps")):
-            errors.append(f"openapi.json: path {path!r} must not define game, player or RPS endpoints")
+        if any(segment in path for segment in ("/games", "/players", "/profiles", "/rps")):
+            errors.append(f"openapi.json: path {path!r} must not define game, player, profile or RPS endpoints")
         if path.endswith("/start"):
             errors.append(f"openapi.json: path {path!r} must not define separate start operations")
         if not isinstance(path_item, dict):
@@ -415,23 +414,13 @@ def validate_architecture(document: dict[str, Any], validator: SchemaValidator) 
         "CreateRequestRequest",
         "SubmitResponseRequest",
     ]
-    profile_schemas = [
-        "ProfileId",
-        "ProfileName",
-        "ProfileDescription",
-        "HostParticipation",
-        "ProfileRequestTemplate",
-        "ProfileSummary",
-        "ProfileView",
-        "ProfileList",
-    ]
     for name in table_schemas + request_schemas:
         schema = require(name)
         if schema is None:
             continue
         refs = collect_refs(schema)
         if any(any(token in ref for token in ("/Game", "/Rps", "/Profile", "/Player", "/Round", "/Session")) for ref in refs):
-            errors.append(f"openapi.json: generic schema {name!r} must not reference game-specific or profile schemas")
+            errors.append(f"openapi.json: generic schema {name!r} must not reference game-specific schemas")
         leaked = collect_declared_properties(schema) & FORBIDDEN_DISCRIMINATORS
         if leaked:
             errors.append(
@@ -439,30 +428,6 @@ def validate_architecture(document: dict[str, Any], validator: SchemaValidator) 
             )
         if name in table_schemas and any("/Request" in ref for ref in refs):
             errors.append(f"openapi.json: table schema {name!r} must not reference request schemas")
-
-    profile_state_refs = {
-        "RequestView",
-        "RequestSummary",
-        "RequestList",
-        "CreateRequestRequest",
-        "SubmitResponseRequest",
-        "ResponseEntry",
-        "ResponseContent",
-        "YouView",
-    }
-    for name in profile_schemas:
-        schema = require(name)
-        if schema is None:
-            continue
-        ref_names = {
-            ref.rsplit("/", 1)[-1]
-            for ref in collect_refs(schema)
-            if ref.startswith("#/components/schemas/")
-        }
-        if ref_names & profile_state_refs:
-            errors.append(f"openapi.json: host-side profile schema {name!r} must stay separate from request/response state")
-        if any(any(token in ref for token in ("/Game", "/Rps", "/Player", "/Round", "/Session")) for ref in collect_refs(schema)):
-            errors.append(f"openapi.json: host-side profile schema {name!r} must not reference game-specific schemas")
 
     view = require("TableView")
     if view is not None:
@@ -577,42 +542,6 @@ def validate_architecture(document: dict[str, Any], validator: SchemaValidator) 
         if required != {"wire_version", "contract_version", "field_types", "response_visibilities"}:
             errors.append("openapi.json: ProtocolInfo must require wire_version, contract_version, field_types and response_visibilities")
 
-    host_participation = require("HostParticipation")
-    if host_participation is not None:
-        if set(host_participation.get("enum", [])) != {"optional", "required", "prohibited"}:
-            errors.append("openapi.json: HostParticipation must define optional, required and prohibited")
-
-    profile_template = require("ProfileRequestTemplate")
-    if profile_template is not None:
-        expected_required = {"title", "content", "fields", "response_visibility"}
-        if set(profile_template.get("required", [])) != expected_required:
-            errors.append(
-                f"openapi.json: ProfileRequestTemplate must require {sorted(expected_required)}"
-            )
-
-    profile_view = require("ProfileView")
-    if profile_view is not None:
-        expected_required = {
-            "profile_id",
-            "name",
-            "description",
-            "builtin",
-            "request_template",
-            "host_participation",
-            "minimum_recipients",
-        }
-        if set(profile_view.get("required", [])) != expected_required:
-            errors.append(f"openapi.json: ProfileView must require {sorted(expected_required)}")
-        if "#/components/schemas/ProfileRequestTemplate" not in set(collect_refs(profile_view)):
-            errors.append("openapi.json: ProfileView must reference ProfileRequestTemplate")
-        if "#/components/schemas/HostParticipation" not in set(collect_refs(profile_view)):
-            errors.append("openapi.json: ProfileView must reference HostParticipation")
-
-    profile_list = require("ProfileList")
-    if profile_list is not None:
-        if "#/components/schemas/ProfileSummary" not in set(collect_refs(profile_list)):
-            errors.append("openapi.json: ProfileList must reference ProfileSummary")
-
     expected_error_codes = {
         "invalid_request",
         "unauthenticated",
@@ -684,8 +613,6 @@ def validate_architecture(document: dict[str, Any], validator: SchemaValidator) 
         if not isinstance(operation, dict):
             continue
         refs = referenced_schema_names(operation)
-        if any(name.startswith("Profile") for name in refs):
-            errors.append(f"openapi.json: request operation {method.upper()} {path} must not reference profile schemas")
         if schema_name is not None and schema_name not in refs:
             errors.append(f"openapi.json: {method.upper()} {path} must use {schema_name}")
         if path.endswith("/requests") and method == "post":
@@ -694,20 +621,6 @@ def validate_architecture(document: dict[str, Any], validator: SchemaValidator) 
         elif not (path.endswith("/requests") and method == "get"):
             if "RequestView" not in refs:
                 errors.append(f"openapi.json: request operation {method.upper()} {path} must reference RequestView")
-
-    profile_operations = [
-        ("/v3/tables/{table_id}/profiles", "get", "ProfileList"),
-        ("/v3/tables/{table_id}/profiles/{profile_id}", "get", "ProfileView"),
-    ]
-    for path, method, schema_name in profile_operations:
-        operation = paths.get(path, {}).get(method)
-        if not isinstance(operation, dict):
-            continue
-        refs = referenced_schema_names(operation)
-        if schema_name not in refs:
-            errors.append(f"openapi.json: {method.upper()} {path} must use {schema_name}")
-        if refs & profile_state_refs:
-            errors.append(f"openapi.json: profile operation {method.upper()} {path} must not expose request/response state")
 
     # Version 3 must not contain any leftover v2 game or RPS schema.
     for name, schema in schemas.items():
@@ -806,6 +719,81 @@ def error_code_and_reason(body: Any) -> tuple[str | None, str | None]:
     return code, reason
 
 
+def validate_profile_artifact(
+    document: Any,
+    openapi: dict[str, Any],
+    validator: SchemaValidator,
+) -> list[str]:
+    """Validate the bundled RPS host-side profile artifact using generic request schemas."""
+    errors: list[str] = []
+    if not isinstance(document, dict):
+        return ["profiles/rock_paper_scissors.json: artifact must be a JSON object"]
+    if document.get("artifact_version") != 1:
+        errors.append("profiles/rock_paper_scissors.json: artifact_version must be 1")
+    profile = document.get("profile")
+    if not isinstance(profile, dict):
+        return errors + ["profiles/rock_paper_scissors.json: missing profile object"]
+    if profile.get("profile_id") != "rock_paper_scissors":
+        errors.append("profiles/rock_paper_scissors.json: profile_id must be rock_paper_scissors")
+    if profile.get("builtin") is not True:
+        errors.append("profiles/rock_paper_scissors.json: builtin must be true")
+    if profile.get("host_participation") not in {"optional", "required", "prohibited"}:
+        errors.append("profiles/rock_paper_scissors.json: invalid host_participation")
+    minimum = profile.get("minimum_recipients")
+    if not isinstance(minimum, int) or isinstance(minimum, bool) or minimum < 2:
+        errors.append("profiles/rock_paper_scissors.json: RPS minimum_recipients must be at least 2")
+    if not isinstance(profile.get("host_participation_explanation"), str):
+        errors.append("profiles/rock_paper_scissors.json: host_participation_explanation must be a string")
+    template = profile.get("request_template")
+    if not isinstance(template, dict):
+        return errors + ["profiles/rock_paper_scissors.json: missing request_template object"]
+    if set(template) != {"title", "content", "fields", "response_visibility"}:
+        errors.append(
+            "profiles/rock_paper_scissors.json: request_template must contain only generic template fields"
+        )
+    components = openapi.get("components", {}).get("schemas", {})
+    if "RequestTitle" in components:
+        errors.extend(
+            f"profiles/rock_paper_scissors.json: request_template: {item}"
+            for item in validator.validate(template.get("title"), components["RequestTitle"], "$profile.title")
+        )
+    if "RequestContent" in components:
+        errors.extend(
+            f"profiles/rock_paper_scissors.json: request_template: {item}"
+            for item in validator.validate(template.get("content"), components["RequestContent"], "$profile.content")
+        )
+    if "ResponseVisibility" in components:
+        errors.extend(
+            f"profiles/rock_paper_scissors.json: request_template: {item}"
+            for item in validator.validate(
+                template.get("response_visibility"), components["ResponseVisibility"], "$profile.response_visibility"
+            )
+        )
+    fields = template.get("fields")
+    if not isinstance(fields, list) or not fields:
+        errors.append("profiles/rock_paper_scissors.json: request_template.fields must be non-empty")
+    elif "RequestField" in components:
+        option_values: set[str] = set()
+        for index, field in enumerate(fields):
+            errors.extend(
+                f"profiles/rock_paper_scissors.json: request_template: {item}"
+                for item in validator.validate(field, components["RequestField"], f"$profile.fields[{index}]")
+            )
+            if isinstance(field, dict) and field.get("type") == "single_choice":
+                for option in field.get("options", []):
+                    if isinstance(option, dict) and isinstance(option.get("value"), str):
+                        option_values.add(option["value"])
+        if option_values != {"rock", "paper", "scissors"}:
+            errors.append(
+                "profiles/rock_paper_scissors.json: RPS request_template must declare rock, paper and scissors options"
+            )
+    if template.get("response_visibility") != "hidden_until_reveal":
+        errors.append(
+            "profiles/rock_paper_scissors.json: RPS request_template must use hidden_until_reveal"
+        )
+    return errors
+
+
 class Coverage:
     """Collect coverage indicators across all fixtures."""
 
@@ -843,12 +831,6 @@ class Coverage:
         self.table_listing_empty_seen = False
         self.request_list_seen = False
         self.request_list_empty_seen = False
-        self.profile_list_seen = False
-        self.profile_detail_seen = False
-        self.builtin_profile_seen = False
-        self.participant_profile_retrieval_rejected_seen = False
-        self.profile_not_found_seen = False
-        self.profile_composition_seen = False
 
 
 def validate_response_content(fields: list[dict[str, Any]], content: Any) -> list[str]:
@@ -929,7 +911,6 @@ def validate_scenario(
     closed_tables: set[str] = set()
     table_request_ids: dict[str, list[str]] = {}
     requests: dict[str, dict[str, Any]] = {}
-    profiles: dict[str, dict[str, Any]] = {}
 
     def table_host(table_id: str) -> str | None:
         host = table_hosts.get(table_id)
@@ -1315,27 +1296,6 @@ def validate_scenario(
                 coverage.structured_fields_seen = True
             if len(recipients) >= 2:
                 coverage.min_two_recipients_seen = True
-
-            forbidden_body_keys = set(request_body) & FORBIDDEN_DISCRIMINATORS
-            if forbidden_body_keys:
-                fail(
-                    f"{step_name}: generic request body must not declare profile/game discriminators {sorted(forbidden_body_keys)}"
-                )
-
-            for profile_id, profile in profiles.items():
-                template = profile.get("request_template")
-                if not isinstance(template, dict):
-                    continue
-                if (
-                    request_body.get("title") == template.get("title")
-                    and request_body.get("content") == template.get("content")
-                    and request_body.get("fields") == template.get("fields")
-                    and request_body.get("response_visibility") == template.get("response_visibility")
-                ):
-                    coverage.profile_composition_seen = True
-                    if profile_id == "rock_paper_scissors":
-                        coverage.reference_profile_seen = True
-
             for field in fields:
                 if not isinstance(field, dict) or field.get("type") != "single_choice":
                     continue
@@ -1500,53 +1460,6 @@ def validate_scenario(
                     if summary.get("recipient_ids") != rec["recipients"]:
                         fail(f"{step_name}: request summary recipient_ids mismatch for {rid!r}")
 
-        # Host-side profile retrieval boundary.
-        if (
-            method == "GET"
-            and len(path_parts) in {4, 5}
-            and path_parts[1] == "tables"
-            and path_parts[3] == "profiles"
-        ):
-            table_id = path_parts[2]
-            host_id = table_host(table_id)
-            if status == 200:
-                if actor_id != host_id:
-                    fail(f"{step_name}: non-host retrieved a host-side profile")
-                if len(path_parts) == 4:
-                    coverage.profile_list_seen = True
-                else:
-                    coverage.profile_detail_seen = True
-                    profile_id = path_parts[4]
-                    if isinstance(response_body, dict) and response_body.get("profile_id") == profile_id:
-                        profiles[profile_id] = copy.deepcopy(response_body)
-                        template = response_body.get("request_template", {})
-                        fields = template.get("fields", []) if isinstance(template, dict) else []
-                        option_values: set[str] = set()
-                        for field in fields:
-                            if isinstance(field, dict) and field.get("type") == "single_choice":
-                                for option in field.get("options", []):
-                                    if isinstance(option, dict) and isinstance(option.get("value"), str):
-                                        option_values.add(option["value"])
-                        if (
-                            profile_id == "rock_paper_scissors"
-                            and response_body.get("builtin") is True
-                            and response_body.get("host_participation") in {"optional", "required", "prohibited"}
-                            and isinstance(response_body.get("minimum_recipients"), int)
-                            and response_body.get("minimum_recipients") >= 2
-                            and option_values == {"rock", "paper", "scissors"}
-                            and isinstance(template, dict)
-                            and template.get("response_visibility") == "hidden_until_reveal"
-                        ):
-                            coverage.builtin_profile_seen = True
-                    else:
-                        fail(f"{step_name}: profile detail response profile_id must match path")
-            elif status == 403:
-                code, _ = error_code_and_reason(response_body)
-                if code == "not_host":
-                    coverage.participant_profile_retrieval_rejected_seen = True
-            elif status == 404 and len(path_parts) == 5:
-                coverage.profile_not_found_seen = True
-
         # Table close cancels open/closed requests without disclosure.
         if (
             method == "POST"
@@ -1580,6 +1493,7 @@ def main() -> int:
     fixtures: list[tuple[Path, dict[str, Any]]] = []
     try:
         openapi = load_json(OPENAPI_PATH)
+        profile_artifact = load_json(PROFILE_ARTIFACT_PATH)
         for fixture_path in FIXTURE_PATHS:
             fixtures.append((fixture_path, load_json(fixture_path)))
     except RuntimeError as exc:
@@ -1591,6 +1505,7 @@ def main() -> int:
     validator = SchemaValidator(openapi)
     errors.extend(validate_architecture(openapi, validator))
     errors.extend(validate_compatibility(openapi, validator))
+    errors.extend(validate_profile_artifact(profile_artifact, openapi, validator))
     coverage = Coverage()
 
     total_steps = 0
@@ -1640,12 +1555,6 @@ def main() -> int:
         "table_listing_empty_seen": "empty table listing check",
         "request_list_seen": "request listing check",
         "request_list_empty_seen": "empty request listing for non-recipient member check",
-        "profile_list_seen": "host-side profile listing check",
-        "profile_detail_seen": "host-side profile detail retrieval check",
-        "builtin_profile_seen": "built-in RPS declarative profile check",
-        "participant_profile_retrieval_rejected_seen": "participant profile retrieval rejection check",
-        "profile_not_found_seen": "unknown profile rejection check",
-        "profile_composition_seen": "generic request composition from retrieved profile template check",
     }
     for attribute, description in required_coverage.items():
         if not getattr(coverage, attribute):
@@ -1663,11 +1572,12 @@ def main() -> int:
         f"{total_steps} scenario steps"
     )
     print(
-        "OK: contract layers are separated, unknown error values are accepted, and coverage includes "
-        "generic request/response visibility, explicit recipients, host-side profile retrieval isolation, "
-        "host participation cases, idempotent retry, locked responses, stale late retry rejection, distinct "
-        "close/reveal/cancel semantics, atomic reveal, cancellation without disclosure, consecutive requests, "
-        "no cross-request leakage, structured named fields, table closure, reconnect and error coverage"
+        "OK: contract layers are separated, bundled RPS profile artifact uses generic request content only, "
+        "unknown error values are accepted, and coverage includes generic request/response visibility, "
+        "explicit recipients, host participation cases, idempotent retry, locked responses, stale late retry "
+        "rejection, distinct close/reveal/cancel semantics, atomic reveal, cancellation without disclosure, "
+        "consecutive requests, no cross-request leakage, structured named fields, table closure, reconnect "
+        "and error coverage"
     )
     return 0
 

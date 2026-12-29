@@ -1,0 +1,38 @@
+{
+  "artifact_version": 1,
+  "profile": {
+    "profile_id": "rock_paper_scissors",
+    "name": "Rock-paper-scissors",
+    "description": "Ask each recipient to choose rock, paper or scissors and reveal all choices when ready.",
+    "builtin": true,
+    "request_template": {
+      "title": "Rock, paper, scissors",
+      "content": "Choose rock, paper or scissors.",
+      "fields": [
+        {
+          "type": "single_choice",
+          "key": "choice",
+          "label": "Choose your move",
+          "options": [
+            {
+              "value": "rock",
+              "label": "Rock"
+            },
+            {
+              "value": "paper",
+              "label": "Paper"
+            },
+            {
+              "value": "scissors",
+              "label": "Scissors"
+            }
+          ]
+        }
+      ],
+      "response_visibility": "hidden_until_reveal"
+    },
+    "host_participation": "optional",
+    "host_participation_explanation": "Choose whether you also participate as a recipient.",
+    "minimum_recipients": 2
+  }
+}
