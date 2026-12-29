@@ -3,7 +3,7 @@
   "info": {
     "title": "Symposion wire protocol",
     "version": "3.0.0",
-    "description": "Machine-readable Symposion wire contract version 3. It separates the table contract, the generic request/response contract and the separate host-side profile retrieval boundary. Host-side profiles such as rock-paper-scissors are persisted declarative definitions retrieved only by table hosts; they are never request discriminators. Normative semantics are in protocol/PROTOCOL.md."
+    "description": "Machine-readable Symposion wire contract version 3. It separates the table contract from the generic request/response contract. Host-side profiles such as rock-paper-scissors are separate bundled artifacts composed from these generic endpoints and have no wire discriminator. Normative semantics are in protocol/PROTOCOL.md."
   },
   "servers": [
     {
@@ -27,10 +27,6 @@
     {
       "name": "requests",
       "description": "Generic request creation, explicit recipient authorization, typed responses, collection closure, atomic reveal and cancellation."
-    },
-    {
-      "name": "profiles",
-      "description": "Read-only host-side profile retrieval for composing generic requests. Profiles are persisted declarative definitions, not request discriminators, and participants never retrieve them."
     }
   ],
   "paths": {
@@ -410,81 +406,6 @@
         }
       }
     },
-    "/v3/tables/{table_id}/profiles": {
-      "parameters": [
-        {
-          "$ref": "#/components/parameters/TableId"
-        }
-      ],
-      "get": {
-        "tags": [
-          "profiles"
-        ],
-        "operationId": "listProfiles",
-        "summary": "List host-side profiles available for request composition",
-        "description": "Host-only. Returns persisted declarative host-side profiles available for composing generic requests at this table. Profiles are not request discriminators and participants never retrieve them. Non-members receive 403 not_a_member; non-host members receive 403 not_host; unknown tables receive 404 not_found.",
-        "responses": {
-          "200": {
-            "description": "Available host-side profile summaries.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProfileList"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          }
-        }
-      }
-    },
-    "/v3/tables/{table_id}/profiles/{profile_id}": {
-      "parameters": [
-        {
-          "$ref": "#/components/parameters/TableId"
-        },
-        {
-          "$ref": "#/components/parameters/ProfileId"
-        }
-      ],
-      "get": {
-        "tags": [
-          "profiles"
-        ],
-        "operationId": "getProfile",
-        "summary": "Retrieve a host-side profile definition",
-        "description": "Host-only. Returns the declarative content of a persisted host-side profile sufficient to compose a generic request, including the request template, response visibility, host participation capability and minimum recipients. Profiles are read-only in v3; no upload, update, scripting or billing endpoints exist. Participants never retrieve profiles. No profile discriminator is added to requests. Unknown profiles return 404 not_found; non-members receive 403 not_a_member; non-host members receive 403 not_host.",
-        "responses": {
-          "200": {
-            "description": "Host-side declarative profile definition.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProfileView"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          }
-        }
-      }
-    },
     "/v3/tables/{table_id}/requests": {
       "parameters": [
         {
@@ -810,14 +731,6 @@
         "required": true,
         "schema": {
           "$ref": "#/components/schemas/Identifier"
-        }
-      },
-      "ProfileId": {
-        "name": "profile_id",
-        "in": "path",
-        "required": true,
-        "schema": {
-          "$ref": "#/components/schemas/ProfileId"
         }
       },
       "InvitationId": {
@@ -1412,152 +1325,6 @@
           }
         },
         "description": "Response submission from an explicit authenticated recipient. content must contain exactly the declared request field keys with valid values."
-      },
-      "ProfileId": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 64,
-        "pattern": "^[a-z][a-z0-9_]*$",
-        "x-known-values": [
-          "rock_paper_scissors"
-        ],
-        "description": "Stable opaque identifier of a persisted host-side profile. Built-in profile identities are server-defined; known version 3 identity is rock_paper_scissors. Profiles are retrieved only by table hosts and are never request discriminators."
-      },
-      "ProfileName": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 200,
-        "pattern": "^\\S(?:[^\\u0000-\\u001F\\u007F]*\\S)?$",
-        "description": "Human-readable host-side profile name."
-      },
-      "ProfileDescription": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 4000,
-        "description": "Human-readable host-side profile description explaining what the profile composes."
-      },
-      "HostParticipation": {
-        "type": "string",
-        "enum": [
-          "optional",
-          "required",
-          "prohibited"
-        ],
-        "description": "Declarative host participation capability of a host-side profile. optional accepts the host's explicit choice to be included or excluded as a recipient; required requires the host as a recipient; prohibited excludes the host. Clients keep the control visible in all three states (optional editable, required checked and disabled, prohibited unchecked and disabled) and show the profile explanation when fixed. Host-side composition enforces the capability; generic servers validate only generic request rules because requests carry no profile discriminator."
-      },
-      "ProfileRequestTemplate": {
-        "type": "object",
-        "required": [
-          "title",
-          "content",
-          "fields",
-          "response_visibility"
-        ],
-        "properties": {
-          "title": {
-            "$ref": "#/components/schemas/RequestTitle"
-          },
-          "content": {
-            "$ref": "#/components/schemas/RequestContent"
-          },
-          "fields": {
-            "type": "array",
-            "minItems": 1,
-            "items": {
-              "$ref": "#/components/schemas/RequestField"
-            },
-            "description": "Typed field definitions composed by the host into a generic request."
-          },
-          "response_visibility": {
-            "$ref": "#/components/schemas/ResponseVisibility"
-          }
-        },
-        "description": "Declarative generic request content using the same request-content schemas as CreateRequestRequest, without recipients and without any profile discriminator. The host selects explicit recipients at composition time and creates an ordinary generic request."
-      },
-      "ProfileSummary": {
-        "type": "object",
-        "required": [
-          "profile_id",
-          "name",
-          "description",
-          "builtin"
-        ],
-        "properties": {
-          "profile_id": {
-            "$ref": "#/components/schemas/ProfileId"
-          },
-          "name": {
-            "$ref": "#/components/schemas/ProfileName"
-          },
-          "description": {
-            "$ref": "#/components/schemas/ProfileDescription"
-          },
-          "builtin": {
-            "type": "boolean",
-            "description": "True for free built-in profiles persisted by the server. Custom paid profile upload/use is deferred."
-          }
-        },
-        "description": "Host-side profile summary without request template content."
-      },
-      "ProfileView": {
-        "type": "object",
-        "required": [
-          "profile_id",
-          "name",
-          "description",
-          "builtin",
-          "request_template",
-          "host_participation",
-          "minimum_recipients"
-        ],
-        "properties": {
-          "profile_id": {
-            "$ref": "#/components/schemas/ProfileId"
-          },
-          "name": {
-            "$ref": "#/components/schemas/ProfileName"
-          },
-          "description": {
-            "$ref": "#/components/schemas/ProfileDescription"
-          },
-          "builtin": {
-            "type": "boolean",
-            "description": "True for free built-in profiles persisted by the server. Custom paid profile upload/use is deferred."
-          },
-          "request_template": {
-            "$ref": "#/components/schemas/ProfileRequestTemplate"
-          },
-          "host_participation": {
-            "$ref": "#/components/schemas/HostParticipation"
-          },
-          "host_participation_explanation": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 500,
-            "description": "Optional explanation shown with the host participation control, especially when the capability fixes it to required or prohibited."
-          },
-          "minimum_recipients": {
-            "type": "integer",
-            "minimum": 1,
-            "description": "Minimum number of explicit recipients required when composing a request from this profile. Enforced by host-side composition; the generic server does not execute profiles or inspect profile identity."
-          }
-        },
-        "description": "Read-only host-side declarative profile definition sufficient to compose a generic request such as rock-paper-scissors. It is separate from request/response semantics: no profile discriminator is stored in requests and participants never retrieve profiles."
-      },
-      "ProfileList": {
-        "type": "object",
-        "required": [
-          "profiles"
-        ],
-        "properties": {
-          "profiles": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ProfileSummary"
-            },
-            "description": "Available host-side profiles in stable server-defined order. Clients must not infer semantics from order."
-          }
-        }
       },
       "ErrorCode": {
         "type": "string",
