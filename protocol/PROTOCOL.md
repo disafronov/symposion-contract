@@ -10,7 +10,7 @@ The contract separates three layers:
 
 Adding a game type extends the explicit `game_type` discriminator and game-specific schemas without changing table semantics, existing rock-paper-scissors semantics or mandatory fields of generic session and player schemas. The protocol remains intentionally small: it does not define a universal game engine.
 
-The protocol defines the provider-independent identity boundary, organizer-controlled game-independent table lifecycle, invitations, membership, game selection and generic session lifecycle, game-type-specific state and actions, recipient-specific rock-paper-scissors visibility, explicit organizer reveal, reconnect and repeat play, errors, authorization and compatibility. Implementation details such as languages, persistence and deployment configuration remain outside this contract.
+The protocol defines the provider-independent identity boundary, organizer-controlled game-independent table lifecycle and naming, immutable public table identifiers, authenticated table listing, invitations, membership, game selection and generic session lifecycle, game-type-specific state and actions, recipient-specific rock-paper-scissors visibility, explicit organizer reveal, reconnect and repeat play, errors, authorization and compatibility. Implementation details such as languages, persistence and deployment configuration remain outside this contract.
 
 ## Transport and schema
 
@@ -63,21 +63,27 @@ For requests targeting an existing resource, servers check authentication first 
 A table is game-independent. Its view is:
 
 - `table_id`: opaque table identifier.
+- `name`: editable display name; default `Table` on creation.
+- `public_id`: immutable, non-secret public table identifier or its stable short form, for example `A7F2`; stable for the table lifetime and unchanged by rename.
 - `status`: `open` or `closed`.
 - `organizer_id`: participant identifier of the organizer.
 - `members`: table members ordered organizer first, then other members in join order.
 - `current_game_id`: identifier of the open or active game session, or `null` when no non-terminal game exists.
 
+The editable `name` is deliberately separate from the immutable `public_id`. Clients render them together as `{name} ({public_id})`, for example `Table (A7F2)` initially and `Friday Games (A7F2)` after rename, including in table listings. The parentheses are presentation only and are not part of the editable `name`. The `public_id` is server-assigned from non-secret table identity, never derived from an invitation or session token, and never used for authorization. Names are not required to be unique.
+
 Lifecycle:
 
-1. `POST /v1/tables` by any authenticated principal creates a table in `open` status. The requester becomes `organizer` and first member. Table creation has no billing, sponsorship or advertising fields and is free for rock-paper-scissors.
-2. `GET /v1/tables/{table_id}` returns the table view to a member, including for a closed table.
-3. `POST /v1/tables/{table_id}/close` by the organizer transitions the table to `closed`. Closing revokes all invitations and cancels any open or active game. Closed is terminal. Closing an already closed table is idempotent and returns the closed table view.
-4. After closure, members may still read table state and game history, but all mutating requests other than an idempotent `close` return `409 conflict` with reason `table_closed`.
+1. `POST /v1/tables` by any authenticated principal creates an `open` table with default name `Table` and a server-assigned immutable `public_id`. The requester becomes `organizer` and first member. Table creation has no billing, sponsorship or advertising fields and is free for rock-paper-scissors.
+2. `GET /v1/tables` by any authenticated principal lists the open tables in which the caller currently has membership, including organizer memberships regardless of game participation role. It returns a `TableList` ordered by table creation, oldest first. Closed tables, other users' tables and departed memberships are excluded. When the caller belongs to no open table, the response is `200` with an empty `tables` array. Missing or invalid authentication returns `401 unauthenticated`.
+3. `GET /v1/tables/{table_id}` returns the table view to a member, including for a closed table.
+4. `POST /v1/tables/{table_id}/rename` by the organizer renames an `open` table and returns the updated table view. The request body is `{"name":"<table-name>"}`. `name` is a trimmed non-empty string of 1 to 64 characters with no leading or trailing whitespace and no control characters; invalid names are rejected with `400 invalid_request`. Renaming to the current name is idempotent and returns `200`. Renaming does not change `table_id`, `public_id`, status, organizer, membership, invitations or games; it has no effect on existing invitation links. A non-member returns `403 not_a_member`, a non-organizer member returns `403 not_organizer`, an unknown table returns `404 not_found`, and renaming a closed table returns `409 conflict` with reason `table_closed`.
+5. `POST /v1/tables/{table_id}/close` by the organizer transitions the table to `closed`. Closing revokes all invitations and cancels any open or active game. Closed is terminal. Closing an already closed table is idempotent and returns the closed table view.
+6. After closure, members may still read table state and game history, but all mutating requests other than an idempotent `close` return `409 conflict` with reason `table_closed`.
 
 ## Invitations and membership
 
-`POST /v1/tables/{table_id}/invitations` by the organizer creates a reusable opaque invitation `token` with an `invitation_id`. The token may be represented as a link or QR code. `GET /v1/tables/{table_id}/invitations` by the organizer lists active invitations in creation order. `DELETE /v1/tables/{table_id}/invitations/{invitation_id}` by the organizer revokes an invitation permanently.
+`POST /v1/tables/{table_id}/invitations` by the organizer creates a reusable opaque invitation `token` with an `invitation_id`. The token is represented as a link or QR code. A new invitation link includes the table's immutable `public_id` (for example `A7F2`) so users can correlate a link with its table; that identifier is non-secret, is never derived from the invitation token or any secret token fragment, and never authorizes access. Invitation authorization relies solely on the opaque invitation token. Existing token-only invitation links remain valid, and links that also carry the non-secret `public_id` resolve through the same `POST /v1/invitations/accept` request with the token. `GET /v1/tables/{table_id}/invitations` by the organizer lists active invitations in creation order. `DELETE /v1/tables/{table_id}/invitations/{invitation_id}` by the organizer revokes an invitation permanently.
 
 `POST /v1/invitations/accept` with body `{"token":"<invitation-token>"}` by an authenticated principal joins the table:
 
@@ -226,8 +232,8 @@ Error responses must not disclose state or hidden choices to recipients not auth
 
 Compatibility rules within wire major version 1:
 
-- Contract releases are backward compatible within the major version: optional response fields, new endpoints, new game types, new actions and new error codes or conflict reasons may be added.
-- Existing field meanings, required fields, HTTP statuses, error codes, conflict reasons, player-count minimum and rock-paper-scissors visibility and reveal semantics do not change.
+- Contract releases are backward compatible within the major version: additive response fields (existing clients ignore unknown fields), new endpoints, new game types, new actions and new error codes or conflict reasons may be added.
+- Existing field meanings, required fields, HTTP statuses, error codes, conflict reasons, player-count minimum and rock-paper-scissors visibility and reveal semantics do not change. Additive table response fields such as `name` and `public_id` extend `TableView` without changing existing fields; existing clients that ignore unknown fields remain compatible.
 - Adding a game type extends the `game_type` discriminator mapping and adds game-specific schemas and actions; it must not change table semantics, existing rock-paper-scissors semantics or add mandatory game-type-specific fields to generic session and player schemas.
 - Error code and conflict reason identifiers are open extensible sets accepted by the schemas; clients must handle unknown codes and reasons safely using HTTP status and known semantics.
 - Clients and servers ignore unknown object fields and treat unknown error codes, conflict reasons and future game types safely without corrupting known behavior. Unknown future game types validate against the generic fallback game view containing only generic session fields.
@@ -242,6 +248,8 @@ Fixtures are JSON data consumed by [`../scripts/validate_fixtures.py`](../script
 - [`../fixtures/rps_lifecycle.json`](../fixtures/rps_lifecycle.json): table creation, invitation, joining, game selection and start with three or more players, hidden-choice checks for players and observers, all players submitted without reveal, rejection of unauthorized reveal, atomic explicit organizer reveal to all members, reconnection via repeated state fetch and repeat play at the same table.
 - [`../fixtures/membership_and_errors.json`](../fixtures/membership_and_errors.json): invitation revocation, membership leave and removal rules, minimum player requirement, active game restrictions, invalid input, unsupported game type and unknown resources.
 - [`../fixtures/rps_organizer_authority.json`](../fixtures/rps_organizer_authority.json): organizer table authority independent of game role, including organizer-as-observer rejection of player actions and organizer-as-observer atomic reveal.
+- [`../fixtures/table_naming.json`](../fixtures/table_naming.json): default table name, organizer-only rename, validation errors, idempotent rename, unchanged public identifier, duplicate names, preserved name after close and `table_closed` rejection.
+- [`../fixtures/table_listing.json`](../fixtures/table_listing.json): authenticated `GET /v1/tables` for organizer, member, observer and unrelated users, creation-order listing, empty list, authentication error, leave and close exclusion and table isolation.
 
 Run the validation script from the repository root:
 
@@ -249,4 +257,4 @@ Run the validation script from the repository root:
 python3 scripts/validate_fixtures.py
 ```
 
-The script exits non-zero if schemas, fixture payloads, structural layer separation, unknown-error compatibility, hidden-choice visibility, reveal rules, reconnect, repeat play or required coverage checks fail.
+The script exits non-zero if schemas, fixture payloads, structural layer separation, unknown-error compatibility, table naming or listing behavior, hidden-choice visibility, reveal rules, reconnect, repeat play or required coverage checks fail.

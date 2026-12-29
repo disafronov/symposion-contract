@@ -29,6 +29,8 @@
         "schema": "TableView",
         "body": {
           "table_id": "tbl-2",
+          "name": "Table",
+          "public_id": "B8C3",
           "status": "open",
           "organizer_id": "pt-organizer",
           "members": [
@@ -74,6 +76,8 @@
         "schema": "TableView",
         "body": {
           "table_id": "tbl-2",
+          "name": "Table",
+          "public_id": "B8C3",
           "status": "open",
           "organizer_id": "pt-organizer",
           "members": [
@@ -249,6 +253,8 @@
         "schema": "TableView",
         "body": {
           "table_id": "tbl-2",
+          "name": "Table",
+          "public_id": "B8C3",
           "status": "open",
           "organizer_id": "pt-organizer",
           "members": [
@@ -709,6 +715,8 @@
         "schema": "TableView",
         "body": {
           "table_id": "tbl-2",
+          "name": "Table",
+          "public_id": "B8C3",
           "status": "closed",
           "organizer_id": "pt-organizer",
           "members": [

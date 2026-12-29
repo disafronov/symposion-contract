@@ -1,0 +1,630 @@
+{
+  "fixture_version": 1,
+  "kind": "scenario",
+  "description": "Authenticated My tables listing for organizer, member, observer and unrelated users, deterministic creation order, empty list, leave and close exclusion and isolation.",
+  "actors": {
+    "organizer": {
+      "participant_id": "pt-organizer",
+      "token": "tok-organizer"
+    },
+    "alice": {
+      "participant_id": "pt-alice",
+      "token": "tok-alice"
+    },
+    "bob": {
+      "participant_id": "pt-bob",
+      "token": "tok-bob"
+    },
+    "dave": {
+      "participant_id": "pt-dave",
+      "token": "tok-dave"
+    }
+  },
+  "steps": [
+    {
+      "name": "unauthenticated table listing is rejected",
+      "actor": null,
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables"
+      },
+      "expect": {
+        "status": 401,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "unauthenticated",
+            "message": "A valid bearer token is required."
+          }
+        }
+      }
+    },
+    {
+      "name": "organizer starts with empty table list",
+      "actor": "organizer",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableList",
+        "body": {
+          "tables": []
+        }
+      }
+    },
+    {
+      "name": "unrelated authenticated user has empty table list",
+      "actor": "dave",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableList",
+        "body": {
+          "tables": []
+        }
+      }
+    },
+    {
+      "name": "organizer creates first table",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables"
+      },
+      "expect": {
+        "status": 201,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-list",
+          "name": "Table",
+          "public_id": "C3D4",
+          "status": "open",
+          "organizer_id": "pt-organizer",
+          "members": [
+            {
+              "participant_id": "pt-organizer",
+              "role": "organizer"
+            }
+          ],
+          "current_game_id": null
+        }
+      }
+    },
+    {
+      "name": "organizer creates second table",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables"
+      },
+      "expect": {
+        "status": 201,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-list-2",
+          "name": "Table",
+          "public_id": "D4E5",
+          "status": "open",
+          "organizer_id": "pt-organizer",
+          "members": [
+            {
+              "participant_id": "pt-organizer",
+              "role": "organizer"
+            }
+          ],
+          "current_game_id": null
+        }
+      }
+    },
+    {
+      "name": "organizer lists own tables in creation order",
+      "actor": "organizer",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableList",
+        "body": {
+          "tables": [
+            {
+              "table_id": "tbl-list",
+              "name": "Table",
+              "public_id": "C3D4",
+              "status": "open",
+              "organizer_id": "pt-organizer",
+              "members": [
+                {
+                  "participant_id": "pt-organizer",
+                  "role": "organizer"
+                }
+              ],
+              "current_game_id": null
+            },
+            {
+              "table_id": "tbl-list-2",
+              "name": "Table",
+              "public_id": "D4E5",
+              "status": "open",
+              "organizer_id": "pt-organizer",
+              "members": [
+                {
+                  "participant_id": "pt-organizer",
+                  "role": "organizer"
+                }
+              ],
+              "current_game_id": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "organizer creates invitation for first table",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-list/invitations"
+      },
+      "expect": {
+        "status": 201,
+        "schema": "Invitation",
+        "body": {
+          "invitation_id": "inv-list",
+          "table_id": "tbl-list",
+          "token": "invite-token-list"
+        }
+      }
+    },
+    {
+      "name": "alice accepts invitation",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v1/invitations/accept",
+        "body_schema": "AcceptInvitationRequest",
+        "body": {
+          "token": "invite-token-list"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-list",
+          "name": "Table",
+          "public_id": "C3D4",
+          "status": "open",
+          "organizer_id": "pt-organizer",
+          "members": [
+            {
+              "participant_id": "pt-organizer",
+              "role": "organizer"
+            },
+            {
+              "participant_id": "pt-alice",
+              "role": "member"
+            }
+          ],
+          "current_game_id": null
+        }
+      }
+    },
+    {
+      "name": "bob accepts invitation",
+      "actor": "bob",
+      "request": {
+        "method": "POST",
+        "path": "/v1/invitations/accept",
+        "body_schema": "AcceptInvitationRequest",
+        "body": {
+          "token": "invite-token-list"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-list",
+          "name": "Table",
+          "public_id": "C3D4",
+          "status": "open",
+          "organizer_id": "pt-organizer",
+          "members": [
+            {
+              "participant_id": "pt-organizer",
+              "role": "organizer"
+            },
+            {
+              "participant_id": "pt-alice",
+              "role": "member"
+            },
+            {
+              "participant_id": "pt-bob",
+              "role": "member"
+            }
+          ],
+          "current_game_id": null
+        }
+      }
+    },
+    {
+      "name": "member lists only their table",
+      "actor": "alice",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableList",
+        "body": {
+          "tables": [
+            {
+              "table_id": "tbl-list",
+              "name": "Table",
+              "public_id": "C3D4",
+              "status": "open",
+              "organizer_id": "pt-organizer",
+              "members": [
+                {
+                  "participant_id": "pt-organizer",
+                  "role": "organizer"
+                },
+                {
+                  "participant_id": "pt-alice",
+                  "role": "member"
+                },
+                {
+                  "participant_id": "pt-bob",
+                  "role": "member"
+                }
+              ],
+              "current_game_id": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "observer member lists their table",
+      "actor": "bob",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableList",
+        "body": {
+          "tables": [
+            {
+              "table_id": "tbl-list",
+              "name": "Table",
+              "public_id": "C3D4",
+              "status": "open",
+              "organizer_id": "pt-organizer",
+              "members": [
+                {
+                  "participant_id": "pt-organizer",
+                  "role": "organizer"
+                },
+                {
+                  "participant_id": "pt-alice",
+                  "role": "member"
+                },
+                {
+                  "participant_id": "pt-bob",
+                  "role": "member"
+                }
+              ],
+              "current_game_id": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "unrelated user still has empty table list",
+      "actor": "dave",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableList",
+        "body": {
+          "tables": []
+        }
+      }
+    },
+    {
+      "name": "organizer opens game and remains observer",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-list/games",
+        "body_schema": "CreateGameRequest",
+        "body": {
+          "game_type": "rock_paper_scissors"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-list",
+          "table_id": "tbl-list",
+          "game_type": "rock_paper_scissors",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-organizer",
+            "role": "observer"
+          },
+          "players": []
+        }
+      }
+    },
+    {
+      "name": "alice joins game as player",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-list/games/game-list/players"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-list",
+          "table_id": "tbl-list",
+          "game_type": "rock_paper_scissors",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-alice",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": false,
+              "choice": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "observing organizer still lists organizer table",
+      "actor": "organizer",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableList",
+        "body": {
+          "tables": [
+            {
+              "table_id": "tbl-list",
+              "name": "Table",
+              "public_id": "C3D4",
+              "status": "open",
+              "organizer_id": "pt-organizer",
+              "members": [
+                {
+                  "participant_id": "pt-organizer",
+                  "role": "organizer"
+                },
+                {
+                  "participant_id": "pt-alice",
+                  "role": "member"
+                },
+                {
+                  "participant_id": "pt-bob",
+                  "role": "member"
+                }
+              ],
+              "current_game_id": "game-list"
+            },
+            {
+              "table_id": "tbl-list-2",
+              "name": "Table",
+              "public_id": "D4E5",
+              "status": "open",
+              "organizer_id": "pt-organizer",
+              "members": [
+                {
+                  "participant_id": "pt-organizer",
+                  "role": "organizer"
+                }
+              ],
+              "current_game_id": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "member lists table with open game",
+      "actor": "alice",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableList",
+        "body": {
+          "tables": [
+            {
+              "table_id": "tbl-list",
+              "name": "Table",
+              "public_id": "C3D4",
+              "status": "open",
+              "organizer_id": "pt-organizer",
+              "members": [
+                {
+                  "participant_id": "pt-organizer",
+                  "role": "organizer"
+                },
+                {
+                  "participant_id": "pt-alice",
+                  "role": "member"
+                },
+                {
+                  "participant_id": "pt-bob",
+                  "role": "member"
+                }
+              ],
+              "current_game_id": "game-list"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "alice leaves table",
+      "actor": "alice",
+      "request": {
+        "method": "DELETE",
+        "path": "/v1/tables/tbl-list/members/pt-alice"
+      },
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "name": "departed member no longer lists table",
+      "actor": "alice",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableList",
+        "body": {
+          "tables": []
+        }
+      }
+    },
+    {
+      "name": "remaining observer member still lists table",
+      "actor": "bob",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableList",
+        "body": {
+          "tables": [
+            {
+              "table_id": "tbl-list",
+              "name": "Table",
+              "public_id": "C3D4",
+              "status": "open",
+              "organizer_id": "pt-organizer",
+              "members": [
+                {
+                  "participant_id": "pt-organizer",
+                  "role": "organizer"
+                },
+                {
+                  "participant_id": "pt-bob",
+                  "role": "member"
+                }
+              ],
+              "current_game_id": "game-list"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "organizer closes first table",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v1/tables/tbl-list/close"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-list",
+          "name": "Table",
+          "public_id": "C3D4",
+          "status": "closed",
+          "organizer_id": "pt-organizer",
+          "members": [
+            {
+              "participant_id": "pt-organizer",
+              "role": "organizer"
+            },
+            {
+              "participant_id": "pt-bob",
+              "role": "member"
+            }
+          ],
+          "current_game_id": null
+        }
+      }
+    },
+    {
+      "name": "closed table disappears from organizer listing",
+      "actor": "organizer",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableList",
+        "body": {
+          "tables": [
+            {
+              "table_id": "tbl-list-2",
+              "name": "Table",
+              "public_id": "D4E5",
+              "status": "open",
+              "organizer_id": "pt-organizer",
+              "members": [
+                {
+                  "participant_id": "pt-organizer",
+                  "role": "organizer"
+                }
+              ],
+              "current_game_id": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "closed table disappears from member listing",
+      "actor": "bob",
+      "request": {
+        "method": "GET",
+        "path": "/v1/tables"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableList",
+        "body": {
+          "tables": []
+        }
+      }
+    }
+  ]
+}
