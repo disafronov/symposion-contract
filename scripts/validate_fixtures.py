@@ -7,7 +7,8 @@ references and endpoint coverage, verifies structural separation of table,
 generic game-session and rock-paper-scissors schemas, checks compatibility with
 unknown error values, and enforces protocol invariants such as hidden-choice
 visibility before explicit reveal, organizer-only atomic reveal, organizer table
-authority while observing, three or more players, reconnect, repeat play and
+authority while observing, table naming, rename validation, table listing,
+public identifier stability, three or more players, reconnect, repeat play and
 error coverage.
 """
 
@@ -24,11 +25,15 @@ OPENAPI_PATH = ROOT / "protocol" / "openapi.json"
 LIFECYCLE_PATH = ROOT / "fixtures" / "rps_lifecycle.json"
 MEMBERSHIP_PATH = ROOT / "fixtures" / "membership_and_errors.json"
 AUTHORITY_PATH = ROOT / "fixtures" / "rps_organizer_authority.json"
+NAMING_PATH = ROOT / "fixtures" / "table_naming.json"
+LISTING_PATH = ROOT / "fixtures" / "table_listing.json"
 
 EXPECTED_OPERATIONS = {
     ("/v1/protocol", "get"),
+    ("/v1/tables", "get"),
     ("/v1/tables", "post"),
     ("/v1/tables/{table_id}", "get"),
+    ("/v1/tables/{table_id}/rename", "post"),
     ("/v1/tables/{table_id}/invitations", "post"),
     ("/v1/tables/{table_id}/invitations", "get"),
     ("/v1/tables/{table_id}/invitations/{invitation_id}", "delete"),
@@ -64,6 +69,7 @@ SCHEMA_KEYWORDS = {
     "minItems",
     "maxItems",
     "minLength",
+    "maxLength",
     "pattern",
     "additionalProperties",
 } | ANNOTATION_KEYWORDS
@@ -218,6 +224,8 @@ class SchemaValidator:
         if isinstance(instance, str):
             if "minLength" in schema and len(instance) < schema["minLength"]:
                 errors.append(f"{path}: expected string length >= {schema['minLength']}")
+            if "maxLength" in schema and len(instance) > schema["maxLength"]:
+                errors.append(f"{path}: expected string length <= {schema['maxLength']}")
             if "pattern" in schema and re.search(schema["pattern"], instance) is None:
                 errors.append(f"{path}: string does not match pattern {schema['pattern']!r}")
 
@@ -341,7 +349,11 @@ def validate_architecture(document: dict[str, Any], validator: SchemaValidator) 
 
     table_schemas = [
         "TableMember",
+        "TableName",
+        "PublicTableId",
         "TableView",
+        "TableList",
+        "RenameTableRequest",
         "Invitation",
         "InvitationList",
         "AcceptInvitationRequest",
@@ -403,8 +415,10 @@ def validate_architecture(document: dict[str, Any], validator: SchemaValidator) 
     # Table operations must not depend on game-specific response schemas.
     paths = document.get("paths", {})
     table_operation_paths = [
+        ("/v1/tables", "get"),
         ("/v1/tables", "post"),
         ("/v1/tables/{table_id}", "get"),
+        ("/v1/tables/{table_id}/rename", "post"),
         ("/v1/tables/{table_id}/invitations", "post"),
         ("/v1/tables/{table_id}/invitations", "get"),
         ("/v1/tables/{table_id}/invitations/{invitation_id}", "delete"),
@@ -613,6 +627,9 @@ class Coverage:
         self.completed_observer_seen = False
         self.reconnect_seen = False
         self.repeat_play_seen = False
+        self.table_renamed_seen = False
+        self.table_listing_seen = False
+        self.table_listing_empty_seen = False
 
 
 def validate_scenario(
@@ -662,6 +679,25 @@ def validate_scenario(
     game_creations: list[tuple[int, str, str]] = []
     revealed_first_step: dict[str, int] = {}
     revealed_views: dict[str, list[tuple[int, dict[str, Any]]]] = {}
+    table_public_ids: dict[str, str] = {}
+
+    def collect_table_public_ids(value: Any) -> None:
+        """Track public_id stability for every table view observed in the fixture."""
+        if isinstance(value, dict):
+            table_id = value.get("table_id")
+            public_id = value.get("public_id")
+            if isinstance(table_id, str) and isinstance(public_id, str):
+                previous_public_id = table_public_ids.setdefault(table_id, public_id)
+                if previous_public_id != public_id:
+                    fail(
+                        f"table {table_id!r} public_id changed from "
+                        f"{previous_public_id!r} to {public_id!r}"
+                    )
+            for item in value.values():
+                collect_table_public_ids(item)
+        elif isinstance(value, list):
+            for item in value:
+                collect_table_public_ids(item)
 
     for index, step in enumerate(steps):
         step_name = f"step {index + 1}"
@@ -742,8 +778,22 @@ def validate_scenario(
                 fail(f"{step_name}: expect.body requires expect.schema")
 
         actor_id = actor_ids.get(actor) if isinstance(actor, str) else None
-        if isinstance(expect.get("body"), dict) and isinstance(expect["body"].get("organizer_id"), str):
-            organizer_ids.add(expect["body"]["organizer_id"])
+        response_body = expect.get("body")
+        collect_table_public_ids(response_body)
+        if isinstance(response_body, dict) and isinstance(response_body.get("organizer_id"), str):
+            organizer_ids.add(response_body["organizer_id"])
+
+        if method == "POST" and req_path.endswith("/rename") and status == 200:
+            coverage.table_renamed_seen = True
+            request_body = request.get("body")
+            if isinstance(request_body, dict) and isinstance(response_body, dict):
+                if response_body.get("name") != request_body.get("name"):
+                    fail(f"{step_name}: rename response name must match the requested name")
+
+        if method == "GET" and req_path == "/v1/tables" and status == 200:
+            coverage.table_listing_seen = True
+            if isinstance(response_body, dict) and response_body.get("tables") == []:
+                coverage.table_listing_empty_seen = True
 
         if method == "POST" and req_path.endswith("/reveal") and status == 403:
             coverage.unauthorized_reveal_seen = True
@@ -890,6 +940,8 @@ def main() -> int:
         lifecycle = load_json(LIFECYCLE_PATH)
         membership = load_json(MEMBERSHIP_PATH)
         authority = load_json(AUTHORITY_PATH)
+        naming = load_json(NAMING_PATH)
+        listing = load_json(LISTING_PATH)
     except RuntimeError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
@@ -910,9 +962,17 @@ def main() -> int:
     authority_errors, authority_steps = validate_scenario(
         AUTHORITY_PATH, authority, openapi, validator, coverage
     )
+    naming_errors, naming_steps = validate_scenario(
+        NAMING_PATH, naming, openapi, validator, coverage
+    )
+    listing_errors, listing_steps = validate_scenario(
+        LISTING_PATH, listing, openapi, validator, coverage
+    )
     errors.extend(lifecycle_errors)
     errors.extend(membership_errors)
     errors.extend(authority_errors)
+    errors.extend(naming_errors)
+    errors.extend(listing_errors)
 
     components = openapi.get("components", {}).get("schemas", {})
     expected_codes = set(known_values(components.get("ErrorCode", {})))
@@ -934,6 +994,9 @@ def main() -> int:
         "completed_observer_seen": "completed revealed state for an observer",
         "reconnect_seen": "reconnect state-fetch check",
         "repeat_play_seen": "repeat-play check",
+        "table_renamed_seen": "successful table rename check",
+        "table_listing_seen": "authenticated table listing check",
+        "table_listing_empty_seen": "empty table listing check",
     }
     for attribute, description in required_coverage.items():
         if not getattr(coverage, attribute):
@@ -948,12 +1011,13 @@ def main() -> int:
     print(
         "OK: "
         f"{stats['operations']} operations, {stats['schemas']} schemas, "
-        f"{lifecycle_steps + membership_steps + authority_steps} scenario steps"
+        f"{lifecycle_steps + membership_steps + authority_steps + naming_steps + listing_steps} scenario steps"
     )
     print(
         "OK: contract layers are separated, unknown error values are accepted, and coverage includes "
         "three or more players, all submitted without reveal, hidden choices, unauthorized reveal, "
-        "organizer-as-observer reveal, atomic reveal, reconnect, repeat play and all known error values"
+        "organizer-as-observer reveal, atomic reveal, table naming and listing, reconnect, repeat play "
+        "and all known error values"
     )
     return 0
 

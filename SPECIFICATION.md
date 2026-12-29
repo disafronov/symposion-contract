@@ -16,7 +16,7 @@ The first interoperable wire contract is specified in [protocol/PROTOCOL.md](pro
 
 ## Domain boundaries
 
-A table is a game-independent session of shared presence for a group of people. Its identity persists as participants join or leave and as games change. A table is not an instance of, or bound to, any particular game.
+A table is a game-independent session of shared presence for a group of people. Its identity persists as participants join or leave and as games change. A table is not an instance of, or bound to, any particular game. A table has an editable display name separate from its immutable public table identifier; renaming does not change table identity.
 
 A game session is an instance of a game within the context of a table, with its own lifecycle and game-defined participation requirements. Participants can play different games at the same table without recreating it. Completing a game does not inherently close the table.
 

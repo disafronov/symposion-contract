@@ -56,6 +56,8 @@
         "schema": "TableView",
         "body": {
           "table_id": "tbl-1",
+          "name": "Table",
+          "public_id": "A7F2",
           "status": "open",
           "organizer_id": "pt-organizer",
           "members": [
@@ -101,6 +103,8 @@
         "schema": "TableView",
         "body": {
           "table_id": "tbl-1",
+          "name": "Table",
+          "public_id": "A7F2",
           "status": "open",
           "organizer_id": "pt-organizer",
           "members": [
@@ -133,6 +137,8 @@
         "schema": "TableView",
         "body": {
           "table_id": "tbl-1",
+          "name": "Table",
+          "public_id": "A7F2",
           "status": "open",
           "organizer_id": "pt-organizer",
           "members": [
@@ -169,6 +175,8 @@
         "schema": "TableView",
         "body": {
           "table_id": "tbl-1",
+          "name": "Table",
+          "public_id": "A7F2",
           "status": "open",
           "organizer_id": "pt-organizer",
           "members": [
@@ -209,6 +217,8 @@
         "schema": "TableView",
         "body": {
           "table_id": "tbl-1",
+          "name": "Table",
+          "public_id": "A7F2",
           "status": "open",
           "organizer_id": "pt-organizer",
           "members": [
@@ -1149,6 +1159,8 @@
         "schema": "TableView",
         "body": {
           "table_id": "tbl-1",
+          "name": "Table",
+          "public_id": "A7F2",
           "status": "open",
           "organizer_id": "pt-organizer",
           "members": [
@@ -1723,6 +1735,8 @@
         "schema": "TableView",
         "body": {
           "table_id": "tbl-1",
+          "name": "Table",
+          "public_id": "A7F2",
           "status": "closed",
           "organizer_id": "pt-organizer",
           "members": [
@@ -1955,6 +1969,8 @@
         "schema": "TableView",
         "body": {
           "table_id": "tbl-1",
+          "name": "Table",
+          "public_id": "A7F2",
           "status": "closed",
           "organizer_id": "pt-organizer",
           "members": [
@@ -1991,6 +2007,8 @@
         "schema": "TableView",
         "body": {
           "table_id": "tbl-1",
+          "name": "Table",
+          "public_id": "A7F2",
           "status": "closed",
           "organizer_id": "pt-organizer",
           "members": [

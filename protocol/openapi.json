@@ -57,13 +57,36 @@
       }
     },
     "/v1/tables": {
+      "get": {
+        "tags": [
+          "tables"
+        ],
+        "operationId": "listTables",
+        "summary": "List the caller's open tables",
+        "description": "Authenticated. Returns open tables in which the caller currently has membership, including organizer memberships regardless of game participation role. Closed tables, other users' tables and departed memberships are excluded. Ordered by table creation, oldest first; an empty list is returned when the caller belongs to no open table.",
+        "responses": {
+          "200": {
+            "description": "Open tables in the caller's current membership.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
       "post": {
         "tags": [
           "tables"
         ],
         "operationId": "createTable",
         "summary": "Create an open table",
-        "description": "Any authenticated principal creates a table and becomes its organizer. Table creation is free for rock-paper-scissors; the contract defines no billing, sponsorship or advertising fields.",
+        "description": "Any authenticated principal creates a table and becomes its organizer. The table starts with the default editable name Table and an immutable server-assigned public identifier. Table creation is free for rock-paper-scissors; the contract defines no billing, sponsorship or advertising fields.",
         "responses": {
           "201": {
             "description": "Created table view.",
@@ -113,6 +136,58 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v1/tables/{table_id}/rename": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/TableId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "tables"
+        ],
+        "operationId": "renameTable",
+        "summary": "Rename an open table",
+        "description": "Organizer-only. Renames an open table without changing its identity, public identifier, membership, invitations or games. Names are not required to be unique. Validation errors return 400 invalid_request; renaming a closed table returns 409 table_closed.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameTableRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Renamed table view.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
           }
         }
       }
@@ -808,10 +883,24 @@
           }
         }
       },
+      "TableName": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "pattern": "^\\S(?:[^\\u0000-\\u001F\\u007F]*\\S)?$",
+        "description": "Editable table display name. Must be 1 to 64 characters, contain at least one non-whitespace character, have no leading or trailing whitespace, and contain no control characters. Parentheses around the public identifier are presentation, not part of the name."
+      },
+      "PublicTableId": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Immutable, non-secret public table identifier or its stable short form, used to correlate a table across display labels and invitation links (for example A7F2). Stable for the table lifetime and unchanged by rename. Independent of invitation and session tokens and never used for authorization. Clients must treat it as opaque."
+      },
       "TableView": {
         "type": "object",
         "required": [
           "table_id",
+          "name",
+          "public_id",
           "status",
           "organizer_id",
           "members",
@@ -820,6 +909,12 @@
         "properties": {
           "table_id": {
             "$ref": "#/components/schemas/Identifier"
+          },
+          "name": {
+            "$ref": "#/components/schemas/TableName"
+          },
+          "public_id": {
+            "$ref": "#/components/schemas/PublicTableId"
           },
           "status": {
             "type": "string",
@@ -843,7 +938,35 @@
             "$ref": "#/components/schemas/NullableIdentifier",
             "description": "Identifier of the open or active game, or null when no non-terminal game exists."
           }
+        },
+        "description": "Table view. Clients render the editable name with the immutable public identifier in parentheses, for example Table (A7F2) initially and Friday Games (A7F2) after rename, including in listings; parentheses are presentation, not part of name."
+      },
+      "TableList": {
+        "type": "object",
+        "required": [
+          "tables"
+        ],
+        "properties": {
+          "tables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TableView"
+            },
+            "description": "Open tables in which the caller currently has membership, in table creation order (oldest first). Includes organizer memberships regardless of game role; excludes closed tables, other users' tables and departed memberships."
+          }
         }
+      },
+      "RenameTableRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/TableName"
+          }
+        },
+        "description": "Organizer-only rename request. Renaming does not change identity, public identifier, membership, invitations or games."
       },
       "Invitation": {
         "type": "object",
