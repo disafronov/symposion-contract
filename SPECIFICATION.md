@@ -7,8 +7,8 @@ Symposion provides digital tables for people playing together in person. It is a
 ## Components
 
 - [Contract](https://github.com/disafronov/symposion-contract): independently versioned normative specification of externally observable behavior and interoperability. It is not a shared implementation library.
-- [Server](https://github.com/disafronov/symposion-server): authoritative table, request and response state, identity integration and access control. It enforces the generic contract and does not implement game rules.
-- [Client](https://github.com/disafronov/symposion-client): presents authorized state, composes host-side requests and submits user intentions. It does not determine authoritative outcomes.
+- [Server](https://github.com/disafronov/symposion-server): authoritative table, request and response state, persisted built-in profile catalog, identity integration and access control. It enforces the generic contract and does not implement game rules or execute profiles.
+- [Client](https://github.com/disafronov/symposion-client): presents authorized state, retrieves host-side profile definitions to compose requests, submits user intentions and renders self-contained requests. It does not determine authoritative outcomes.
 
 Client and server are independently deployed containerized services. The contract is independently released. Both implementations must conform to a compatible contract version as defined under [Versioning and compatibility](#versioning-and-compatibility).
 
@@ -18,11 +18,13 @@ The current interoperable wire contract is specified in [protocol/PROTOCOL.md](p
 
 A table is a game-independent session of shared presence for a group of people. Its identity persists as participants join or leave and as requests are created, completed or cancelled. A table is not an instance of, or bound to, any particular game or profile. A table has an editable display name separate from its immutable public table identifier; renaming does not change table identity.
 
-The wire contract separates two protocol layers and one host-side layer within this repository:
+The wire contract separates two protocol layers and a separate host-side profile retrieval boundary within this repository:
 
 1. The **table contract** defines identity boundaries, host authority, membership, invitations and table lifetime.
 2. The **generic request/response contract** defines request identity, explicit authorized recipients, self-contained content, typed input fields, response visibility, collection lifecycle and recipient-specific views.
-3. **Profiles** are host-side tools for composing requests. They are not a wire layer and are not identified by a mandatory discriminator. Participants receive self-contained recipient-specific requests and never need profile, game or round knowledge.
+3. The **host-side profile retrieval boundary** exposes persisted declarative profile definitions to table hosts for composing generic requests. Profiles are not request discriminators and are separate from request/response semantics. Participants never retrieve profiles and receive self-contained recipient-specific requests without needing profile, game or round knowledge.
+
+Profiles are persisted server-side declarative definitions. Built-in profiles are seeded by idempotent migration, preserved across restarts and exposed only through generic host-side retrieval. A profile supplies declarative content sufficient to compose a request template, host participation capability and minimum recipient constraint; the host-side workflow applies those constraints and creates an ordinary generic request with explicit recipients. Servers do not execute profiles, and requests carry no mandatory or optional profile discriminator.
 
 A request is the generic unit of a question or decision collection at a table. It names an explicit set of authorized recipients, carries self-contained content and typed input constraints, and collects at most one response per recipient. A response is bound to its request and to the authenticated participant who submitted it. There is no mandatory game, session, player or profile discriminator in any request, response or generic view.
 
@@ -36,6 +38,8 @@ A host manages the table and the request lifecycle, not the participants' answer
 
 Responses express submissions; the server validates them against identity, table membership, explicit recipient authorization, request status and the declared input fields. State exposed to each participant respects response visibility and may differ per recipient. Collection closure, reveal and cancellation are distinct operations: closing stops further responses without disclosing hidden content, reveal atomically publishes submitted responses to authorized readers, and cancellation terminates a request without disclosing hidden content. No cross-request response leakage is permitted.
 
+The participant interaction acceptance principle is "take out phone, respond, put it away". Participant interactions must stay self-contained: a participant opens an authorized request, reads its title, content and typed fields, submits one response and leaves. No profile selection or configuration, game join, unnecessary confirmation screen or waiting screen is required to answer. Clients must not require participants to load profiles or wait for other participants before submitting; reveal and other host operations remain host-side.
+
 Table management and request composition are distinct logical interfaces, not necessarily distinct services. Table invitations may be represented as links or QR codes. Displaying an invitation on a shared screen is optional and requires no dedicated display client.
 
 ## Identity and access
@@ -46,9 +50,9 @@ Authentication and authorization integrations must not dictate the domain model.
 
 Participants participate free of charge. All built-in profiles, manual request composition and table creation remain free. Custom profile upload or use is a planned paid extension only; it must never restrict ordinary participation, manual composition or built-in profile functionality. Table provisioning may have a separate access policy for non-reference deployments, but funding does not grant answer privileges or bypass visibility. Pricing, quotas, billing, profile marketplace and payment implementation are deferred, and the protocol defines no payment, sponsorship or advertising fields.
 
-## Permanent free rock-paper-scissors reference profile
+## Permanent free rock-paper-scissors built-in profile
 
-Rock-paper-scissors is a permanent, fully free built-in host-side reference profile for both hosts and participants. It is not a game engine feature and has no wire discriminator, endpoint or schema. It is a real user-facing workflow composed from exactly the same generic request API used for manually composed questions. It must remain part of every deployment, including production, and use the same generic runtime path.
+Rock-paper-scissors is a permanent, fully free built-in host-side profile for both hosts and participants. It is not a game engine feature and has no game-specific core handler or request discriminator. Its declarative definition is persisted in server storage as the built-in profile identity `rock_paper_scissors`, seeded by idempotent migration and preserved across restarts. Hosts retrieve it through the generic host-side profile retrieval boundary; clients render and compose from the returned declarative content rather than hardcoding the RPS workflow. The resulting request is an ordinary generic request, and every subsequent response, reveal and repeat request uses exactly the same generic API used for manually composed questions. The built-in profile remains part of every deployment, including production.
 
 The reference workflow preserves the following behavior through generic requests:
 
@@ -58,7 +62,7 @@ The reference workflow preserves the following behavior through generic requests
 - The host explicitly reveals choices in a single atomic generic reveal operation visible to all authorized readers, whether the host participated as a recipient or remained an observer. The server records submitted choices and does not calculate winners or outcomes.
 - Repeated requests at the same table require no game restart or table recreation. Each repeated request is a new generic request at the same table.
 
-The reference scenario must exercise table creation, invitation, joining, authorized state, at least two recipients, all recipients submitted without reveal, rejection of unauthorized reveal, explicit host reveal, reconnection and repeated requests at the same table.
+The reference scenario must exercise table creation, invitation, joining, host-side profile retrieval, authorized state, at least two recipients, all recipients submitted without reveal, rejection of unauthorized response and reveal, explicit host reveal, reconnection and repeated requests at the same table.
 
 Automated end-to-end and post-deployment checks should exercise this scenario through the ordinary generic interfaces, using isolated test sessions.
 
@@ -66,12 +70,12 @@ Automated end-to-end and post-deployment checks should exercise this scenario th
 
 The contract repository is independently released through the existing semantic release workflow. Consumers pin an exact contract release independently; consumers do not have to share the same contract release version.
 
-The wire protocol major version is part of the endpoint path (`/v3` for the current wire major version) and is advertised by the server. Wire version 3 replaces the mandatory table -> game -> game-specific action hierarchy with the table -> request -> response contract as part of the breaking 3.0.0 release; wire versions 1 and 2 remain unchanged in their prior releases and are not silently redefined. Server storage must migrate or map previously persisted game data if an implementation needs to serve v3 state. Within one wire major version, contract releases are backward compatible: optional fields, endpoints, field types, response visibility modes, error codes or conflict reasons may be added, but existing field meanings, required fields, status codes and documented error semantics do not change. Error code and conflict reason identifiers are open extensible sets accepted by the schemas; a conflict requires a reason. Breaking changes require a new wire major version and a new contract major release.
+The wire protocol major version is part of the endpoint path (`/v3` for the current wire major version) and is advertised by the server. Wire version 3 replaces the mandatory table -> game -> game-specific action hierarchy with the table -> request -> response contract and the separate host-side profile retrieval boundary as part of the breaking 3.0.0 release; wire versions 1 and 2 remain unchanged in their prior releases and are not silently redefined. Server storage must migrate or map previously persisted game data and seed persisted built-in profile definitions before serving v3 state. Within one wire major version, contract releases are backward compatible: optional fields, endpoints, new built-in profiles, profile fields, field types, response visibility modes, error codes or conflict reasons may be added, but existing field meanings, required fields, status codes and documented error semantics do not change. Error code and conflict reason identifiers are open extensible sets accepted by the schemas; a conflict requires a reason. Breaking changes require a new wire major version and a new contract major release.
 
-Clients and servers must ignore unknown JSON object fields, must not depend on object field ordering, and must handle future field types and unknown error codes without misinterpreting them. A server and client that do not share a supported wire major version must not interoperate and must fail closed rather than silently guessing compatibility. Within wire major version 3, the request response visibility, collection closure, atomic reveal and cancellation-without-disclosure semantics defined by the contract do not change.
+Clients and servers must ignore unknown JSON object fields, must not depend on object field ordering, and must handle future field types, profiles and unknown error codes without misinterpreting them. A server and client that do not share a supported wire major version must not interoperate and must fail closed rather than silently guessing compatibility. Within wire major version 3, the request response visibility, collection closure, atomic reveal and cancellation-without-disclosure semantics defined by the contract do not change.
 
 ## Deferred decisions
 
 Implementation languages, persistence, resource limits, deployment configuration and future wire protocol major versions remain to be specified. The current wire protocol transport, schemas, table lifecycle transitions and generic request/response semantics are defined in [protocol/PROTOCOL.md](protocol/PROTOCOL.md). This document establishes semantic boundaries; the linked protocol defines the interoperable realization.
 
-Explicitly deferred policy and feature decisions include: composite and nested structured document field types and their user interface, editable versus immutable persistent character state, document versioning, Lua or JavaScript as a future host-side scripting environment (not chosen and not required for this milestone), profile upload/use, profile marketplace, billing and a catalog of additional games. None of these may require game-specific core handlers; missing primitives must be justified by concrete real-world profile use cases and added generically to the platform.
+Explicitly deferred policy and feature decisions include: composite and nested structured document field types and their user interface, editable versus immutable persistent character state, document versioning, Lua or JavaScript as a future host-side scripting environment (not chosen and not required for this milestone), profile upload/update/use, profile marketplace, billing and a catalog of additional games. Version 3 defines read-only generic host-side retrieval of persisted built-in profiles only; it defines no profile upload, update, execution or billing endpoints. None of these may require game-specific core handlers; missing primitives must be justified by concrete real-world profile use cases and added generically to the platform.
