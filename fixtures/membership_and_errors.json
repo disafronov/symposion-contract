@@ -1,11 +1,11 @@
 {
   "fixture_version": 1,
   "kind": "scenario",
-  "description": "Invitation revocation, membership changes before launch and during active games including late-arrival and minimum-player departure rules, organizer participation validation, invalid input, unsupported game types and unknown resources.",
+  "description": "Invitation revocation, membership changes before launch and during active games including late-arrival and minimum-player departure rules, host participation validation, invalid input, unsupported game types and unknown resources.",
   "actors": {
-    "organizer": {
-      "participant_id": "pt-organizer",
-      "token": "tok-organizer"
+    "host": {
+      "participant_id": "pt-host",
+      "token": "tok-host"
     },
     "carol": {
       "participant_id": "pt-carol",
@@ -26,8 +26,8 @@
   },
   "steps": [
     {
-      "name": "organizer creates second table",
-      "actor": "organizer",
+      "name": "host creates second table",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables"
@@ -40,11 +40,11 @@
           "name": "Table",
           "public_id": "B8C3",
           "status": "open",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             }
           ],
           "current_game_id": null
@@ -52,8 +52,8 @@
       }
     },
     {
-      "name": "organizer creates first invitation",
-      "actor": "organizer",
+      "name": "host creates first invitation",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-2/invitations"
@@ -87,11 +87,11 @@
           "name": "Table",
           "public_id": "B8C3",
           "status": "open",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             },
             {
               "participant_id": "pt-carol",
@@ -132,8 +132,8 @@
       }
     },
     {
-      "name": "organizer creates revocable invitation",
-      "actor": "organizer",
+      "name": "host creates revocable invitation",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-2/invitations"
@@ -149,8 +149,8 @@
       }
     },
     {
-      "name": "organizer revokes invitation",
-      "actor": "organizer",
+      "name": "host revokes invitation",
+      "actor": "host",
       "request": {
         "method": "DELETE",
         "path": "/v2/tables/tbl-2/invitations/inv-3"
@@ -205,7 +205,7 @@
     },
     {
       "name": "revoked invitation is not listed",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "GET",
         "path": "/v2/tables/tbl-2/invitations"
@@ -225,11 +225,11 @@
       }
     },
     {
-      "name": "organizer cannot leave without closing",
-      "actor": "organizer",
+      "name": "host cannot leave without closing",
+      "actor": "host",
       "request": {
         "method": "DELETE",
-        "path": "/v2/tables/tbl-2/members/pt-organizer"
+        "path": "/v2/tables/tbl-2/members/pt-host"
       },
       "expect": {
         "status": 409,
@@ -237,9 +237,9 @@
         "body": {
           "error": {
             "code": "conflict",
-            "message": "The organizer must close the table instead of leaving.",
+            "message": "The host must close the table instead of leaving.",
             "details": {
-              "reason": "organizer_must_close"
+              "reason": "host_must_close"
             }
           }
         }
@@ -247,7 +247,7 @@
     },
     {
       "name": "removing a non-member is not found",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "DELETE",
         "path": "/v2/tables/tbl-2/members/pt-carol"
@@ -282,11 +282,11 @@
           "name": "Table",
           "public_id": "B8C3",
           "status": "open",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             },
             {
               "participant_id": "pt-alice",
@@ -299,14 +299,14 @@
     },
     {
       "name": "start with too few players is rejected",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-2/games",
         "body_schema": "StartGameRequest",
         "body": {
           "game_type": "rock_paper_scissors",
-          "organizer_participates": false
+          "host_participates": false
         }
       },
       "expect": {
@@ -324,8 +324,8 @@
       }
     },
     {
-      "name": "start without explicit organizer participation is rejected",
-      "actor": "organizer",
+      "name": "start without explicit host participation is rejected",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-2/games",
@@ -363,11 +363,11 @@
           "name": "Table",
           "public_id": "B8C3",
           "status": "open",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             },
             {
               "participant_id": "pt-alice",
@@ -384,14 +384,14 @@
     },
     {
       "name": "unsupported game type is rejected",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-2/games",
         "body_schema": "StartGameRequest",
         "body": {
           "game_type": "chess",
-          "organizer_participates": false
+          "host_participates": false
         }
       },
       "expect": {
@@ -406,15 +406,15 @@
       }
     },
     {
-      "name": "organizer starts game with all ordinary members automatically enrolled",
-      "actor": "organizer",
+      "name": "host starts game with all ordinary members automatically enrolled",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-2/games",
         "body_schema": "StartGameRequest",
         "body": {
           "game_type": "rock_paper_scissors",
-          "organizer_participates": true
+          "host_participates": true
         }
       },
       "expect": {
@@ -426,12 +426,12 @@
           "game_type": "rock_paper_scissors",
           "status": "active",
           "you": {
-            "participant_id": "pt-organizer",
+            "participant_id": "pt-host",
             "role": "player"
           },
           "players": [
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-host",
               "submitted": false,
               "choice": null
             },
@@ -475,8 +475,8 @@
       }
     },
     {
-      "name": "organizer removes active player while minimum remains satisfied",
-      "actor": "organizer",
+      "name": "host removes active player while minimum remains satisfied",
+      "actor": "host",
       "request": {
         "method": "DELETE",
         "path": "/v2/tables/tbl-2/members/pt-alice"
@@ -544,7 +544,7 @@
     },
     {
       "name": "invalid choice is rejected",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-2/games/game-4/actions",
@@ -610,8 +610,8 @@
       }
     },
     {
-      "name": "organizer cancels active game",
-      "actor": "organizer",
+      "name": "host cancels active game",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-2/games/game-4/cancel"
@@ -625,12 +625,12 @@
           "game_type": "rock_paper_scissors",
           "status": "cancelled",
           "you": {
-            "participant_id": "pt-organizer",
+            "participant_id": "pt-host",
             "role": "player"
           },
           "players": [
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-host",
               "submitted": false,
               "choice": null
             },
@@ -645,7 +645,7 @@
     },
     {
       "name": "second cancellation is rejected",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-2/games/game-4/cancel"
@@ -665,7 +665,7 @@
       }
     },
     {
-      "name": "non-organizer member cannot close table",
+      "name": "non-host member cannot close table",
       "actor": "bob",
       "request": {
         "method": "POST",
@@ -676,8 +676,8 @@
         "schema": "ErrorEnvelope",
         "body": {
           "error": {
-            "code": "not_organizer",
-            "message": "Only the table organizer may perform this operation."
+            "code": "not_host",
+            "message": "Only the table host may perform this operation."
           }
         }
       }
@@ -731,7 +731,7 @@
     },
     {
       "name": "unknown table is not found",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "GET",
         "path": "/v2/tables/tbl-unknown"
@@ -749,7 +749,7 @@
     },
     {
       "name": "unknown game is not found",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "GET",
         "path": "/v2/tables/tbl-2/games/game-unknown"
@@ -766,8 +766,8 @@
       }
     },
     {
-      "name": "organizer closes table after membership changes",
-      "actor": "organizer",
+      "name": "host closes table after membership changes",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-2/close"
@@ -780,11 +780,11 @@
           "name": "Table",
           "public_id": "B8C3",
           "status": "closed",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             }
           ],
           "current_game_id": null

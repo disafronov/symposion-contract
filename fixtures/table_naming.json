@@ -1,11 +1,11 @@
 {
   "fixture_version": 1,
   "kind": "scenario",
-  "description": "Persistent editable table names, immutable public table identifiers, organizer-only rename operation, validation and closed-table errors.",
+  "description": "Persistent editable table names, immutable public table identifiers, host-only rename operation, validation and closed-table errors.",
   "actors": {
-    "organizer": {
-      "participant_id": "pt-organizer",
-      "token": "tok-organizer"
+    "host": {
+      "participant_id": "pt-host",
+      "token": "tok-host"
     },
     "alice": {
       "participant_id": "pt-alice",
@@ -18,8 +18,8 @@
   },
   "steps": [
     {
-      "name": "organizer creates table with default name and public identifier",
-      "actor": "organizer",
+      "name": "host creates table with default name and public identifier",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables"
@@ -32,11 +32,11 @@
           "name": "Table",
           "public_id": "A7F2",
           "status": "open",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             }
           ],
           "current_game_id": null
@@ -44,8 +44,8 @@
       }
     },
     {
-      "name": "organizer renames open table",
-      "actor": "organizer",
+      "name": "host renames open table",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-naming/rename",
@@ -62,11 +62,11 @@
           "name": "Friday Games",
           "public_id": "A7F2",
           "status": "open",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             }
           ],
           "current_game_id": null
@@ -75,7 +75,7 @@
     },
     {
       "name": "renaming to the same name is idempotent",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-naming/rename",
@@ -92,11 +92,11 @@
           "name": "Friday Games",
           "public_id": "A7F2",
           "status": "open",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             }
           ],
           "current_game_id": null
@@ -104,8 +104,8 @@
       }
     },
     {
-      "name": "organizer creates invitation after rename",
-      "actor": "organizer",
+      "name": "host creates invitation after rename",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-naming/invitations"
@@ -139,11 +139,11 @@
           "name": "Friday Games",
           "public_id": "A7F2",
           "status": "open",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             },
             {
               "participant_id": "pt-alice",
@@ -155,7 +155,7 @@
       }
     },
     {
-      "name": "non-organizer member cannot rename table",
+      "name": "non-host member cannot rename table",
       "actor": "alice",
       "request": {
         "method": "POST",
@@ -169,8 +169,8 @@
         "schema": "ErrorEnvelope",
         "body": {
           "error": {
-            "code": "not_organizer",
-            "message": "Only the table organizer may perform this operation."
+            "code": "not_host",
+            "message": "Only the table host may perform this operation."
           }
         }
       }
@@ -198,7 +198,7 @@
     },
     {
       "name": "empty table name is rejected",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-naming/rename",
@@ -219,7 +219,7 @@
     },
     {
       "name": "missing table name is rejected",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-naming/rename",
@@ -238,7 +238,7 @@
     },
     {
       "name": "whitespace-only table name is rejected",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-naming/rename",
@@ -259,7 +259,7 @@
     },
     {
       "name": "table name with leading or trailing whitespace is rejected",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-naming/rename",
@@ -280,7 +280,7 @@
     },
     {
       "name": "table name with a control character is rejected",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-naming/rename",
@@ -301,7 +301,7 @@
     },
     {
       "name": "table name longer than 64 characters is rejected",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-naming/rename",
@@ -321,8 +321,8 @@
       }
     },
     {
-      "name": "organizer creates second table with default name",
-      "actor": "organizer",
+      "name": "host creates second table with default name",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables"
@@ -335,11 +335,11 @@
           "name": "Table",
           "public_id": "B8C3",
           "status": "open",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             }
           ],
           "current_game_id": null
@@ -348,7 +348,7 @@
     },
     {
       "name": "duplicate table names are allowed",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-naming-2/rename",
@@ -365,11 +365,11 @@
           "name": "Friday Games",
           "public_id": "B8C3",
           "status": "open",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             }
           ],
           "current_game_id": null
@@ -377,8 +377,8 @@
       }
     },
     {
-      "name": "organizer closes renamed table",
-      "actor": "organizer",
+      "name": "host closes renamed table",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-naming/close"
@@ -391,11 +391,11 @@
           "name": "Friday Games",
           "public_id": "A7F2",
           "status": "closed",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             },
             {
               "participant_id": "pt-alice",
@@ -421,11 +421,11 @@
           "name": "Friday Games",
           "public_id": "A7F2",
           "status": "closed",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             },
             {
               "participant_id": "pt-alice",
@@ -438,7 +438,7 @@
     },
     {
       "name": "closed table cannot be renamed",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-naming/rename",

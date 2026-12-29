@@ -1,11 +1,11 @@
 {
   "fixture_version": 1,
   "kind": "scenario",
-  "description": "Authenticated My tables listing for organizer, auto-enrolled members and unrelated users, deterministic creation order, empty list, active-game listing, leave and close exclusion and table isolation.",
+  "description": "Authenticated My tables listing for host, auto-enrolled members and unrelated users, deterministic creation order, empty list, active-game listing, leave and close exclusion and table isolation.",
   "actors": {
-    "organizer": {
-      "participant_id": "pt-organizer",
-      "token": "tok-organizer"
+    "host": {
+      "participant_id": "pt-host",
+      "token": "tok-host"
     },
     "alice": {
       "participant_id": "pt-alice",
@@ -40,8 +40,8 @@
       }
     },
     {
-      "name": "organizer starts with empty table list",
-      "actor": "organizer",
+      "name": "host starts with empty table list",
+      "actor": "host",
       "request": {
         "method": "GET",
         "path": "/v2/tables"
@@ -70,8 +70,8 @@
       }
     },
     {
-      "name": "organizer creates first table",
-      "actor": "organizer",
+      "name": "host creates first table",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables"
@@ -84,11 +84,11 @@
           "name": "Table",
           "public_id": "C3D4",
           "status": "open",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             }
           ],
           "current_game_id": null
@@ -96,8 +96,8 @@
       }
     },
     {
-      "name": "organizer creates second table",
-      "actor": "organizer",
+      "name": "host creates second table",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables"
@@ -110,11 +110,11 @@
           "name": "Table",
           "public_id": "D4E5",
           "status": "open",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             }
           ],
           "current_game_id": null
@@ -122,8 +122,8 @@
       }
     },
     {
-      "name": "organizer lists own tables in creation order",
-      "actor": "organizer",
+      "name": "host lists own tables in creation order",
+      "actor": "host",
       "request": {
         "method": "GET",
         "path": "/v2/tables"
@@ -138,11 +138,11 @@
               "name": "Table",
               "public_id": "C3D4",
               "status": "open",
-              "organizer_id": "pt-organizer",
+              "host_id": "pt-host",
               "members": [
                 {
-                  "participant_id": "pt-organizer",
-                  "role": "organizer"
+                  "participant_id": "pt-host",
+                  "role": "host"
                 }
               ],
               "current_game_id": null
@@ -152,11 +152,11 @@
               "name": "Table",
               "public_id": "D4E5",
               "status": "open",
-              "organizer_id": "pt-organizer",
+              "host_id": "pt-host",
               "members": [
                 {
-                  "participant_id": "pt-organizer",
-                  "role": "organizer"
+                  "participant_id": "pt-host",
+                  "role": "host"
                 }
               ],
               "current_game_id": null
@@ -166,8 +166,8 @@
       }
     },
     {
-      "name": "organizer creates invitation for first table",
-      "actor": "organizer",
+      "name": "host creates invitation for first table",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-list/invitations"
@@ -201,11 +201,11 @@
           "name": "Table",
           "public_id": "C3D4",
           "status": "open",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             },
             {
               "participant_id": "pt-alice",
@@ -235,11 +235,11 @@
           "name": "Table",
           "public_id": "C3D4",
           "status": "open",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             },
             {
               "participant_id": "pt-alice",
@@ -271,11 +271,11 @@
               "name": "Table",
               "public_id": "C3D4",
               "status": "open",
-              "organizer_id": "pt-organizer",
+              "host_id": "pt-host",
               "members": [
                 {
-                  "participant_id": "pt-organizer",
-                  "role": "organizer"
+                  "participant_id": "pt-host",
+                  "role": "host"
                 },
                 {
                   "participant_id": "pt-alice",
@@ -309,11 +309,11 @@
               "name": "Table",
               "public_id": "C3D4",
               "status": "open",
-              "organizer_id": "pt-organizer",
+              "host_id": "pt-host",
               "members": [
                 {
-                  "participant_id": "pt-organizer",
-                  "role": "organizer"
+                  "participant_id": "pt-host",
+                  "role": "host"
                 },
                 {
                   "participant_id": "pt-alice",
@@ -346,15 +346,15 @@
       }
     },
     {
-      "name": "organizer starts game and remains observer",
-      "actor": "organizer",
+      "name": "host starts game and remains observer",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-list/games",
         "body_schema": "StartGameRequest",
         "body": {
           "game_type": "rock_paper_scissors",
-          "organizer_participates": false
+          "host_participates": false
         }
       },
       "expect": {
@@ -366,7 +366,7 @@
           "game_type": "rock_paper_scissors",
           "status": "active",
           "you": {
-            "participant_id": "pt-organizer",
+            "participant_id": "pt-host",
             "role": "observer"
           },
           "players": [
@@ -385,8 +385,8 @@
       }
     },
     {
-      "name": "observing organizer still lists organizer table",
-      "actor": "organizer",
+      "name": "observing host still lists host table",
+      "actor": "host",
       "request": {
         "method": "GET",
         "path": "/v2/tables"
@@ -401,11 +401,11 @@
               "name": "Table",
               "public_id": "C3D4",
               "status": "open",
-              "organizer_id": "pt-organizer",
+              "host_id": "pt-host",
               "members": [
                 {
-                  "participant_id": "pt-organizer",
-                  "role": "organizer"
+                  "participant_id": "pt-host",
+                  "role": "host"
                 },
                 {
                   "participant_id": "pt-alice",
@@ -423,11 +423,11 @@
               "name": "Table",
               "public_id": "D4E5",
               "status": "open",
-              "organizer_id": "pt-organizer",
+              "host_id": "pt-host",
               "members": [
                 {
-                  "participant_id": "pt-organizer",
-                  "role": "organizer"
+                  "participant_id": "pt-host",
+                  "role": "host"
                 }
               ],
               "current_game_id": null
@@ -453,11 +453,11 @@
               "name": "Table",
               "public_id": "C3D4",
               "status": "open",
-              "organizer_id": "pt-organizer",
+              "host_id": "pt-host",
               "members": [
                 {
-                  "participant_id": "pt-organizer",
-                  "role": "organizer"
+                  "participant_id": "pt-host",
+                  "role": "host"
                 },
                 {
                   "participant_id": "pt-alice",
@@ -475,8 +475,8 @@
       }
     },
     {
-      "name": "organizer cancels game before member leaves",
-      "actor": "organizer",
+      "name": "host cancels game before member leaves",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-list/games/game-list/cancel"
@@ -490,7 +490,7 @@
           "game_type": "rock_paper_scissors",
           "status": "cancelled",
           "you": {
-            "participant_id": "pt-organizer",
+            "participant_id": "pt-host",
             "role": "observer"
           },
           "players": [
@@ -551,11 +551,11 @@
               "name": "Table",
               "public_id": "C3D4",
               "status": "open",
-              "organizer_id": "pt-organizer",
+              "host_id": "pt-host",
               "members": [
                 {
-                  "participant_id": "pt-organizer",
-                  "role": "organizer"
+                  "participant_id": "pt-host",
+                  "role": "host"
                 },
                 {
                   "participant_id": "pt-bob",
@@ -569,8 +569,8 @@
       }
     },
     {
-      "name": "organizer closes first table",
-      "actor": "organizer",
+      "name": "host closes first table",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-list/close"
@@ -583,11 +583,11 @@
           "name": "Table",
           "public_id": "C3D4",
           "status": "closed",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             },
             {
               "participant_id": "pt-bob",
@@ -599,8 +599,8 @@
       }
     },
     {
-      "name": "closed table disappears from organizer listing",
-      "actor": "organizer",
+      "name": "closed table disappears from host listing",
+      "actor": "host",
       "request": {
         "method": "GET",
         "path": "/v2/tables"
@@ -615,11 +615,11 @@
               "name": "Table",
               "public_id": "D4E5",
               "status": "open",
-              "organizer_id": "pt-organizer",
+              "host_id": "pt-host",
               "members": [
                 {
-                  "participant_id": "pt-organizer",
-                  "role": "organizer"
+                  "participant_id": "pt-host",
+                  "role": "host"
                 }
               ],
               "current_game_id": null

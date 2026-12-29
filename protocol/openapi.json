@@ -22,15 +22,15 @@
     },
     {
       "name": "tables",
-      "description": "Organizer-controlled game-independent table lifecycle, invitations and membership."
+      "description": "Host-controlled game-independent table lifecycle, invitations and membership."
     },
     {
       "name": "games",
-      "description": "Generic game-session lifecycle, automatic enrollment, organizer start action and game-type discriminator routing."
+      "description": "Generic game-session lifecycle, automatic enrollment, host start action and game-type discriminator routing."
     },
     {
       "name": "rps",
-      "description": "Rock-paper-scissors game-type contract: actions, state, visibility and organizer reveal."
+      "description": "Rock-paper-scissors game-type contract: actions, state, visibility and host reveal."
     }
   ],
   "paths": {
@@ -63,7 +63,7 @@
         ],
         "operationId": "listTables",
         "summary": "List the caller's open tables",
-        "description": "Authenticated. Returns open tables in which the caller currently has membership, including organizer memberships regardless of game participation role. Closed tables, other users' tables and departed memberships are excluded. Ordered by table creation, oldest first; an empty list is returned when the caller belongs to no open table.",
+        "description": "Authenticated. Returns open tables in which the caller currently has membership, including host memberships regardless of game participation role. Closed tables, other users' tables and departed memberships are excluded. Ordered by table creation, oldest first; an empty list is returned when the caller belongs to no open table.",
         "responses": {
           "200": {
             "description": "Open tables in the caller's current membership.",
@@ -86,7 +86,7 @@
         ],
         "operationId": "createTable",
         "summary": "Create an open table",
-        "description": "Any authenticated principal creates a table and becomes its organizer. The table starts with the default editable name Table and an immutable server-assigned public identifier. Table creation is free for rock-paper-scissors; the contract defines no billing, sponsorship or advertising fields.",
+        "description": "Any authenticated principal creates a table and becomes its host. The table starts with the default editable name Table and an immutable server-assigned public identifier. Table creation is free for rock-paper-scissors; the contract defines no billing, sponsorship or advertising fields.",
         "responses": {
           "201": {
             "description": "Created table view.",
@@ -152,7 +152,7 @@
         ],
         "operationId": "renameTable",
         "summary": "Rename an open table",
-        "description": "Organizer-only. Renames an open table without changing its identity, public identifier, membership, invitations or games. Names are not required to be unique. Validation errors return 400 invalid_request; renaming a closed table returns 409 table_closed.",
+        "description": "Host-only. Renames an open table without changing its identity, public identifier, membership, invitations or games. Names are not required to be unique. Validation errors return 400 invalid_request; renaming a closed table returns 409 table_closed.",
         "requestBody": {
           "required": true,
           "content": {
@@ -204,7 +204,7 @@
         ],
         "operationId": "createInvitation",
         "summary": "Create a reusable table invitation",
-        "description": "Organizer-only. The returned token can be represented as a link or QR code and is reusable until revoked or the table closes.",
+        "description": "Host-only. The returned token can be represented as a link or QR code and is reusable until revoked or the table closes.",
         "responses": {
           "201": {
             "description": "Created invitation.",
@@ -236,7 +236,7 @@
         ],
         "operationId": "listInvitations",
         "summary": "List active invitations",
-        "description": "Organizer-only. Returns active invitations in creation order; revoked invitations are omitted.",
+        "description": "Host-only. Returns active invitations in creation order; revoked invitations are omitted.",
         "responses": {
           "200": {
             "description": "Active invitations.",
@@ -275,7 +275,7 @@
         ],
         "operationId": "revokeInvitation",
         "summary": "Revoke an invitation",
-        "description": "Organizer-only. Revocation is permanent for the invitation token.",
+        "description": "Host-only. Revocation is permanent for the invitation token.",
         "responses": {
           "204": {
             "description": "Invitation revoked."
@@ -354,7 +354,7 @@
         ],
         "operationId": "removeMember",
         "summary": "Leave or remove a table member",
-        "description": "A member may remove itself (leave). The organizer may remove another member. The organizer cannot leave or remove itself; the organizer must close the table instead. Removing a player from an active game withdraws that player and discards any hidden choice without reveal; when the departure would leave the active game unable to satisfy the game type minimum participation (for rock-paper-scissors fewer than two players), the request returns 409 conflict with reason active_game_member.",
+        "description": "A member may remove itself (leave). The host may remove another member. The host cannot leave or remove itself; the host must close the table instead. Removing a player from an active game withdraws that player and discards any hidden choice without reveal; when the departure would leave the active game unable to satisfy the game type minimum participation (for rock-paper-scissors fewer than two players), the request returns 409 conflict with reason active_game_member.",
         "responses": {
           "204": {
             "description": "Membership removed."
@@ -386,7 +386,7 @@
         ],
         "operationId": "closeTable",
         "summary": "Close a table",
-        "description": "Organizer-only. Closing revokes invitations and cancels any active game. Closing an already closed table is idempotent and returns the current closed table view.",
+        "description": "Host-only. Closing revokes invitations and cancels any active game. Closing an already closed table is idempotent and returns the current closed table view.",
         "responses": {
           "200": {
             "description": "Closed table view.",
@@ -451,7 +451,7 @@
         ],
         "operationId": "startGame",
         "summary": "Start a game session",
-        "description": "Organizer-only. Selects and launches a game in one action. All ordinary table members are automatically enrolled as players in table membership order; no manual join step exists. The organizer explicitly chooses organizer_participates, which the server validates against the selected game type capability: optional accepts either value, required requires true, prohibited requires false; a mismatch returns 400 invalid_request. The organizer remains organizer regardless of participation. Requires no active game and satisfaction of the game type minimum participation; otherwise returns 409 conflict with reason game_in_progress or not_enough_players. The response is the requester recipient-specific active GameView selected by the game_type discriminator.",
+        "description": "Host-only. Selects and launches a game in one action. All ordinary table members are automatically enrolled as players in table membership order; no manual join step exists. The host explicitly chooses host_participates, which the server validates against the selected game type capability: optional accepts either value, required requires true, prohibited requires false; a mismatch returns 400 invalid_request. The host remains host regardless of participation. Requires no active game and satisfaction of the game type minimum participation; otherwise returns 409 conflict with reason game_in_progress or not_enough_players. The response is the requester recipient-specific active GameView selected by the game_type discriminator.",
         "requestBody": {
           "required": true,
           "content": {
@@ -600,7 +600,7 @@
         ],
         "operationId": "revealRpsGame",
         "summary": "Reveal rock-paper-scissors choices atomically",
-        "description": "Rock-paper-scissors-specific organizer operation. Uses organizer table authority regardless of whether the organizer is a player or an observer of the game. Requires an active game in which every current player has submitted. Atomically transitions the game to terminal completed so all authorized table members can see every submitted choice; no winner or outcome is calculated. Non-organizer members, including players, receive 403 not_organizer.",
+        "description": "Rock-paper-scissors-specific host operation. Uses host table authority regardless of whether the host is a player or an observer of the game. Requires an active game in which every current player has submitted. Atomically transitions the game to terminal completed so all authorized table members can see every submitted choice; no winner or outcome is calculated. Non-host members, including players, receive 403 not_host.",
         "responses": {
           "200": {
             "description": "Revealed rock-paper-scissors game view for the requester.",
@@ -642,7 +642,7 @@
         ],
         "operationId": "cancelGame",
         "summary": "Cancel an active game",
-        "description": "Organizer-only. Cancelling is terminal and reveals no hidden choices or game-type-specific private state.",
+        "description": "Host-only. Cancelling is terminal and reveals no hidden choices or game-type-specific private state.",
         "responses": {
           "200": {
             "description": "Cancelled game view.",
@@ -734,7 +734,7 @@
         }
       },
       "Forbidden": {
-        "description": "Authenticated principal lacks table membership, organizer permission or game player permission.",
+        "description": "Authenticated principal lacks table membership, host permission or game player permission.",
         "content": {
           "application/json": {
             "schema": {
@@ -793,9 +793,10 @@
           "role": {
             "type": "string",
             "enum": [
-              "organizer",
+              "host",
               "member"
-            ]
+            ],
+            "description": "Table role. host is the table creator and authority role; clients mark the host member entry as [Host] in member lists. Presentation marker only: it creates no additional role and does not change authority or game role."
           }
         }
       },
@@ -818,7 +819,7 @@
           "name",
           "public_id",
           "status",
-          "organizer_id",
+          "host_id",
           "members",
           "current_game_id"
         ],
@@ -839,7 +840,7 @@
               "closed"
             ]
           },
-          "organizer_id": {
+          "host_id": {
             "$ref": "#/components/schemas/Identifier"
           },
           "members": {
@@ -848,7 +849,7 @@
             "items": {
               "$ref": "#/components/schemas/TableMember"
             },
-            "description": "Organizer first, then other members in join order."
+            "description": "Host first, then other members in join order."
           },
           "current_game_id": {
             "$ref": "#/components/schemas/NullableIdentifier",
@@ -868,7 +869,7 @@
             "items": {
               "$ref": "#/components/schemas/TableView"
             },
-            "description": "Open tables in which the caller currently has membership, in table creation order (oldest first). Includes organizer memberships regardless of game role; excludes closed tables, other users' tables and departed memberships."
+            "description": "Open tables in which the caller currently has membership, in table creation order (oldest first). Includes host memberships regardless of game role; excludes closed tables, other users' tables and departed memberships."
           }
         }
       },
@@ -882,7 +883,7 @@
             "$ref": "#/components/schemas/TableName"
           }
         },
-        "description": "Organizer-only rename request. Renaming does not change identity, public identifier, membership, invitations or games."
+        "description": "Host-only rename request. Renaming does not change identity, public identifier, membership, invitations or games."
       },
       "Invitation": {
         "type": "object",
@@ -945,7 +946,7 @@
           "completed",
           "cancelled"
         ],
-        "description": "Generic game-session lifecycle status. active may accept game actions, completed is terminal normal completion defined by the game type, and cancelled is terminal organizer cancellation. Game types map their semantics to these generic statuses without adding RPS-specific statuses."
+        "description": "Generic game-session lifecycle status. active may accept game actions, completed is terminal normal completion defined by the game type, and cancelled is terminal host cancellation. Game types map their semantics to these generic statuses without adding RPS-specific statuses."
       },
       "GameRole": {
         "type": "string",
@@ -1012,7 +1013,7 @@
             "items": {
               "$ref": "#/components/schemas/PlayerView"
             },
-            "description": "Enrolled players in table membership order: the organizer first when participating, then ordinary table members in table join order. All ordinary table members are enrolled automatically at game start."
+            "description": "Enrolled players in table membership order: the host first when participating, then ordinary table members in table join order. All ordinary table members are enrolled automatically at game start."
           }
         },
         "description": "Generic game-session contract fields: identity, game type, generic lifecycle, participation and requester role. Contains no game-type-specific required fields."
@@ -1208,7 +1209,7 @@
           "invalid_request",
           "unauthenticated",
           "not_a_member",
-          "not_organizer",
+          "not_host",
           "not_a_player",
           "not_found",
           "conflict"
@@ -1227,7 +1228,7 @@
           "not_all_submitted",
           "choice_locked",
           "active_game_member",
-          "organizer_must_close"
+          "host_must_close"
         ],
         "description": "Extensible conflict reason identifier. Required in error.details.reason whenever error.code is conflict. Known v1 values are listed in x-known-values; future compatible releases may add reasons matching this pattern and clients must handle unknown reasons safely."
       },
@@ -1319,31 +1320,31 @@
             "items": {
               "$ref": "#/components/schemas/GameTypeInfo"
             },
-            "description": "Supported game types with exposed capabilities, including organizer participation rules. Clients must tolerate additional game types and capability fields."
+            "description": "Supported game types with exposed capabilities, including host participation rules. Clients must tolerate additional game types and capability fields."
           }
         }
       },
-      "OrganizerParticipation": {
+      "HostParticipation": {
         "type": "string",
         "enum": [
           "optional",
           "required",
           "prohibited"
         ],
-        "description": "Game type capability describing whether the organizer may, must or cannot participate as a player. The client keeps the Participate as a player control visible in all three cases: optional is editable, required is checked and disabled, prohibited is unchecked and disabled. The server enforces the capability on game start."
+        "description": "Game type capability describing whether the host may, must or cannot participate as a player. The client keeps the Participate as a player control visible in all three cases: optional is editable, required is checked and disabled, prohibited is unchecked and disabled. The server enforces the capability on game start."
       },
       "GameTypeInfo": {
         "type": "object",
         "required": [
           "game_type",
-          "organizer_participation"
+          "host_participation"
         ],
         "properties": {
           "game_type": {
             "$ref": "#/components/schemas/GameType"
           },
-          "organizer_participation": {
-            "$ref": "#/components/schemas/OrganizerParticipation"
+          "host_participation": {
+            "$ref": "#/components/schemas/HostParticipation"
           }
         },
         "description": "Supported game type with its exposed capabilities. Clients must tolerate additional game types and additional capability fields in future compatible releases."
@@ -1352,18 +1353,18 @@
         "type": "object",
         "required": [
           "game_type",
-          "organizer_participates"
+          "host_participates"
         ],
         "properties": {
           "game_type": {
             "$ref": "#/components/schemas/GameType"
           },
-          "organizer_participates": {
+          "host_participates": {
             "type": "boolean",
-            "description": "Explicit organizer choice for player participation. Must satisfy the selected game type's organizer_participation capability: optional accepts true or false, required requires true, and prohibited requires false. The organizer remains organizer regardless of this choice."
+            "description": "Explicit host choice for player participation. Must satisfy the selected game type's host_participation capability: optional accepts true or false, required requires true, and prohibited requires false. The host remains host regardless of this choice."
           }
         },
-        "description": "One Start game action. Creates and starts the selected game, automatically enrolling all ordinary table members and optionally the organizer. Separate manual join and start operations do not exist."
+        "description": "One Start game action. Creates and starts the selected game, automatically enrolling all ordinary table members and optionally the host. Separate manual join and start operations do not exist."
       }
     }
   }
