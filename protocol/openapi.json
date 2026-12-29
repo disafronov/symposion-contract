@@ -3,7 +3,7 @@
   "info": {
     "title": "Symposion wire protocol",
     "version": "3.0.0",
-    "description": "Machine-readable Symposion wire contract version 3. It separates the table contract from the generic request/response contract. Host-side profiles such as rock-paper-scissors are separate bundled artifacts composed from these generic endpoints and have no wire discriminator. Normative semantics are in protocol/PROTOCOL.md."
+    "description": "Machine-readable Symposion wire contract version 3. It separates the table contract from the generic request/response contract. Host-side profiles such as the permanent free rock-paper-scissors reference profile are separate host-side artifacts composed from these generic endpoints and have no wire discriminator. Normative semantics are in protocol/PROTOCOL.md."
   },
   "servers": [
     {
@@ -82,7 +82,7 @@
         ],
         "operationId": "createTable",
         "summary": "Create an open table",
-        "description": "Any authenticated principal creates a table and becomes its host. The table starts with the default editable name Table and an immutable server-assigned public identifier. Table creation is free for rock-paper-scissors and manual requests; the contract defines no billing, sponsorship or advertising fields.",
+        "description": "Any authenticated principal creates a table and becomes its host. The table starts with the default editable name Table and an immutable server-assigned public identifier. Table creation is free in general in every deployment, including rock-paper-scissors and non-game interactions; the contract defines no billing, sponsorship or advertising fields.",
         "responses": {
           "201": {
             "description": "Created table view.",
