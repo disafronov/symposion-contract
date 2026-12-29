@@ -6,9 +6,9 @@ payloads against the schemas in protocol/openapi.json, checks OpenAPI
 references and endpoint coverage, verifies structural separation of table,
 generic game-session and rock-paper-scissors schemas, checks compatibility with
 unknown error values, and enforces protocol invariants such as automatic
-enrollment of all ordinary table members, organizer participation cases,
+enrollment of all ordinary table members, host participation cases,
 membership lifecycle during active games, hidden-choice visibility before
-explicit reveal, organizer-only atomic reveal, organizer table authority while
+explicit reveal, host-only atomic reveal, host table authority while
 observing, table naming, rename validation, table listing, public identifier
 stability, three or more players, reconnect, repeat play and error coverage.
 """
@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OPENAPI_PATH = ROOT / "protocol" / "openapi.json"
 LIFECYCLE_PATH = ROOT / "fixtures" / "rps_lifecycle.json"
 MEMBERSHIP_PATH = ROOT / "fixtures" / "membership_and_errors.json"
-AUTHORITY_PATH = ROOT / "fixtures" / "rps_organizer_authority.json"
+AUTHORITY_PATH = ROOT / "fixtures" / "rps_host_authority.json"
 NAMING_PATH = ROOT / "fixtures" / "table_naming.json"
 LISTING_PATH = ROOT / "fixtures" / "table_listing.json"
 
@@ -361,7 +361,7 @@ def validate_architecture(document: dict[str, Any], validator: SchemaValidator) 
     ]
     generic_session_schemas = [
         "GameType",
-        "OrganizerParticipation",
+        "HostParticipation",
         "GameTypeInfo",
         "GameStatus",
         "GameRole",
@@ -410,25 +410,25 @@ def validate_architecture(document: dict[str, Any], validator: SchemaValidator) 
                 f"openapi.json: generic GameStatus must define {sorted(expected_statuses)}, got {sorted(status_values)}"
             )
 
-    participation_schema = require("OrganizerParticipation")
+    participation_schema = require("HostParticipation")
     if participation_schema is not None:
         participation_values = set(participation_schema.get("enum", []))
         expected_participation = {"optional", "required", "prohibited"}
         if participation_values != expected_participation:
             errors.append(
-                "openapi.json: OrganizerParticipation must define "
+                "openapi.json: HostParticipation must define "
                 f"{sorted(expected_participation)}, got {sorted(participation_values)}"
             )
 
     game_type_info = require("GameTypeInfo")
     if game_type_info is not None:
-        if set(game_type_info.get("required", [])) != {"game_type", "organizer_participation"}:
-            errors.append("openapi.json: GameTypeInfo must require game_type and organizer_participation")
+        if set(game_type_info.get("required", [])) != {"game_type", "host_participation"}:
+            errors.append("openapi.json: GameTypeInfo must require game_type and host_participation")
         info_refs = set(collect_refs(game_type_info))
         if "#/components/schemas/GameType" not in info_refs:
             errors.append("openapi.json: GameTypeInfo must reference GameType")
-        if "#/components/schemas/OrganizerParticipation" not in info_refs:
-            errors.append("openapi.json: GameTypeInfo must reference OrganizerParticipation")
+        if "#/components/schemas/HostParticipation" not in info_refs:
+            errors.append("openapi.json: GameTypeInfo must reference HostParticipation")
 
     protocol_info = require("ProtocolInfo")
     if protocol_info is not None:
@@ -440,11 +440,11 @@ def validate_architecture(document: dict[str, Any], validator: SchemaValidator) 
 
     start_request = require("StartGameRequest")
     if start_request is not None:
-        if set(start_request.get("required", [])) != {"game_type", "organizer_participates"}:
-            errors.append("openapi.json: StartGameRequest must require game_type and organizer_participates")
+        if set(start_request.get("required", [])) != {"game_type", "host_participates"}:
+            errors.append("openapi.json: StartGameRequest must require game_type and host_participates")
         properties = start_request.get("properties", {})
-        if properties.get("organizer_participates", {}).get("type") != "boolean":
-            errors.append("openapi.json: StartGameRequest organizer_participates must be a boolean")
+        if properties.get("host_participates", {}).get("type") != "boolean":
+            errors.append("openapi.json: StartGameRequest host_participates must be a boolean")
         if properties.get("game_type", {}).get("$ref") != "#/components/schemas/GameType":
             errors.append("openapi.json: StartGameRequest must reference GameType")
 
@@ -544,8 +544,8 @@ def validate_architecture(document: dict[str, Any], validator: SchemaValidator) 
         if "#/components/schemas/StartGameRequest" not in collect_refs(start_operation):
             errors.append("openapi.json: start operation must use StartGameRequest")
         start_description = start_operation.get("description", "")
-        if "organizer_participates" not in start_description:
-            errors.append("openapi.json: start operation must describe explicit organizer participation")
+        if "host_participates" not in start_description:
+            errors.append("openapi.json: start operation must describe explicit host participation")
 
     # Adding a future game type must not require RPS fields in generic session/player payloads.
     future_view = {
@@ -671,8 +671,8 @@ class Coverage:
         self.all_submitted_no_reveal_seen = False
         self.three_plus_players_seen = False
         self.unauthorized_reveal_seen = False
-        self.organizer_observer_reveal_seen = False
-        self.organizer_observer_action_rejected_seen = False
+        self.host_observer_reveal_seen = False
+        self.host_observer_action_rejected_seen = False
         self.completed_player_seen = False
         self.completed_observer_seen = False
         self.reconnect_seen = False
@@ -681,9 +681,9 @@ class Coverage:
         self.table_listing_seen = False
         self.table_listing_empty_seen = False
         self.automatic_enrollment_seen = False
-        self.organizer_player_start_seen = False
-        self.organizer_observer_start_seen = False
-        self.organizer_capability_exposed_seen = False
+        self.host_player_start_seen = False
+        self.host_observer_start_seen = False
+        self.host_capability_exposed_seen = False
         self.late_arrival_rejected_seen = False
         self.active_departure_allowed_seen = False
         self.active_departure_rejected_seen = False
@@ -733,7 +733,7 @@ def validate_scenario(
 
     components = openapi.get("components", {}).get("schemas", {})
     request_signatures: dict[tuple[str | None, str, str], list[Any]] = {}
-    organizer_ids: set[str] = set()
+    host_ids: set[str] = set()
     game_creations: list[tuple[int, str, str]] = []
     revealed_first_step: dict[str, int] = {}
     revealed_views: dict[str, list[tuple[int, dict[str, Any]]]] = {}
@@ -749,7 +749,7 @@ def validate_scenario(
         if isinstance(value, dict):
             if (
                 isinstance(value.get("table_id"), str)
-                and isinstance(value.get("organizer_id"), str)
+                and isinstance(value.get("host_id"), str)
                 and isinstance(value.get("public_id"), str)
                 and isinstance(value.get("members"), list)
             ):
@@ -881,8 +881,8 @@ def validate_scenario(
         response_body = expect.get("body")
         collect_table_public_ids(response_body)
         update_table_membership(response_body)
-        if isinstance(response_body, dict) and isinstance(response_body.get("organizer_id"), str):
-            organizer_ids.add(response_body["organizer_id"])
+        if isinstance(response_body, dict) and isinstance(response_body.get("host_id"), str):
+            host_ids.add(response_body["host_id"])
 
         if method == "GET" and req_path == "/v2/protocol" and status == 200:
             if isinstance(response_body, dict) and isinstance(response_body.get("game_types"), list):
@@ -890,9 +890,9 @@ def validate_scenario(
                     if (
                         isinstance(entry, dict)
                         and entry.get("game_type") == "rock_paper_scissors"
-                        and entry.get("organizer_participation") in {"optional", "required", "prohibited"}
+                        and entry.get("host_participation") in {"optional", "required", "prohibited"}
                     ):
-                        coverage.organizer_capability_exposed_seen = True
+                        coverage.host_capability_exposed_seen = True
 
         if method == "POST" and len(path_parts) == 4 and path_parts[1] == "tables" and path_parts[3] == "games" and status == 201:
             table_id = path_parts[2]
@@ -903,40 +903,40 @@ def validate_scenario(
             ] if isinstance(players, list) else []
             if not isinstance(response_body, dict) or response_body.get("status") != "active":
                 fail(f"{step_name}: successful game start must return an active game view")
-            if not isinstance(request_body, dict) or not isinstance(request_body.get("organizer_participates"), bool):
-                fail(f"{step_name}: game start request must explicitly state boolean organizer_participates")
+            if not isinstance(request_body, dict) or not isinstance(request_body.get("host_participates"), bool):
+                fail(f"{step_name}: game start request must explicitly state boolean host_participates")
             elif table_id not in table_members:
                 fail(f"{step_name}: game start requires tracked table membership for {table_id!r}")
             else:
                 members = table_members[table_id]
-                organizers = [pid for pid, role in members if role == "organizer"]
+                hosts = [pid for pid, role in members if role == "host"]
                 ordinary = [pid for pid, role in members if role == "member"]
-                if len(organizers) != 1:
-                    fail(f"{step_name}: table {table_id!r} must have exactly one organizer")
+                if len(hosts) != 1:
+                    fail(f"{step_name}: table {table_id!r} must have exactly one host")
                 else:
-                    organizer_id = organizers[0]
-                    organizer_participates = request_body["organizer_participates"]
+                    host_id = hosts[0]
+                    host_participates = request_body["host_participates"]
                     expected_players = (
-                        ([organizer_id] if organizer_participates else []) + ordinary
+                        ([host_id] if host_participates else []) + ordinary
                     )
                     if actual_player_ids != expected_players:
                         fail(
-                            f"{step_name}: game start must enroll organizer only when participating "
+                            f"{step_name}: game start must enroll host only when participating "
                             f"and all ordinary members automatically; expected {expected_players}, "
                             f"got {actual_player_ids}"
                         )
                     else:
                         if ordinary:
                             coverage.automatic_enrollment_seen = True
-                        if actor_id == organizer_id:
-                            expected_role = "player" if organizer_participates else "observer"
+                        if actor_id == host_id:
+                            expected_role = "player" if host_participates else "observer"
                             you = response_body.get("you", {})
                             if you.get("role") != expected_role:
-                                fail(f"{step_name}: organizer role must be {expected_role}")
-                            elif organizer_participates:
-                                coverage.organizer_player_start_seen = True
+                                fail(f"{step_name}: host role must be {expected_role}")
+                            elif host_participates:
+                                coverage.host_player_start_seen = True
                             else:
-                                coverage.organizer_observer_start_seen = True
+                                coverage.host_observer_start_seen = True
             if isinstance(response_body, dict) and isinstance(response_body.get("game_id"), str):
                 active_games[table_id] = response_body["game_id"]
                 table_started.add(table_id)
@@ -995,12 +995,12 @@ def validate_scenario(
             method == "POST"
             and req_path.endswith("/actions")
             and status == 403
-            and actor_id in organizer_ids
+            and actor_id in host_ids
             and isinstance(expect.get("body"), dict)
         ):
             code, _ = error_code_and_reason(expect["body"])
             if code == "not_a_player":
-                coverage.organizer_observer_action_rejected_seen = True
+                coverage.host_observer_action_rejected_seen = True
 
         if "schema" in expect and expect["schema"] == "GameView":
             body = expect["body"]
@@ -1038,8 +1038,8 @@ def validate_scenario(
             if len(players) >= 3:
                 coverage.three_plus_players_seen = True
             if method == "POST" and req_path.endswith("/reveal") and status == 200:
-                if viewer_role == "observer" and actor_id in organizer_ids:
-                    coverage.organizer_observer_reveal_seen = True
+                if viewer_role == "observer" and actor_id in host_ids:
+                    coverage.host_observer_reveal_seen = True
 
             if body.get("game_type") == "rock_paper_scissors":
                 if view_status in {"active", "cancelled"}:
@@ -1194,8 +1194,8 @@ def main() -> int:
         "all_submitted_no_reveal_seen": "all players submitted without reveal check",
         "three_plus_players_seen": "three or more players check",
         "unauthorized_reveal_seen": "unauthorized reveal check",
-        "organizer_observer_reveal_seen": "organizer-as-observer reveal check",
-        "organizer_observer_action_rejected_seen": "organizer-as-observer player-action rejection check",
+        "host_observer_reveal_seen": "host-as-observer reveal check",
+        "host_observer_action_rejected_seen": "host-as-observer player-action rejection check",
         "completed_player_seen": "completed revealed state for a player",
         "completed_observer_seen": "completed revealed state for an observer",
         "reconnect_seen": "reconnect state-fetch check",
@@ -1204,9 +1204,9 @@ def main() -> int:
         "table_listing_seen": "authenticated table listing check",
         "table_listing_empty_seen": "empty table listing check",
         "automatic_enrollment_seen": "automatic enrollment of all ordinary table members check",
-        "organizer_player_start_seen": "organizer-as-player game start check",
-        "organizer_observer_start_seen": "organizer-as-observer game start check",
-        "organizer_capability_exposed_seen": "organizer participation capability exposure check",
+        "host_player_start_seen": "host-as-player game start check",
+        "host_observer_start_seen": "host-as-observer game start check",
+        "host_capability_exposed_seen": "host participation capability exposure check",
         "late_arrival_rejected_seen": "late table arrival rejection during active game check",
         "active_departure_allowed_seen": "allowed active-game departure check",
         "active_departure_rejected_seen": "minimum-player active-game departure rejection check",
@@ -1229,9 +1229,9 @@ def main() -> int:
     )
     print(
         "OK: contract layers are separated, unknown error values are accepted, and coverage includes "
-        "automatic enrollment of all ordinary members, organizer-as-player and organizer-as-observer starts, "
-        "organizer participation capability, membership lifecycle during active games, three or more players, "
-        "all submitted without reveal, hidden choices, unauthorized reveal, organizer-as-observer reveal, "
+        "automatic enrollment of all ordinary members, host-as-player and host-as-observer starts, "
+        "host participation capability, membership lifecycle during active games, three or more players, "
+        "all submitted without reveal, hidden choices, unauthorized reveal, host-as-observer reveal, "
         "atomic reveal, table naming and listing, reconnect, repeat play and all known error values"
     )
     return 0

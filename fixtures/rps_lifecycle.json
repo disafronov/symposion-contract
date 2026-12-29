@@ -1,11 +1,11 @@
 {
   "fixture_version": 1,
   "kind": "scenario",
-  "description": "Rock-paper-scissors reference lifecycle covering automatic enrollment of all ordinary table members, organizer-as-player and organizer-as-observer starts, three or more players, hidden choices, explicit atomic organizer reveal, unauthorized reveal rejection, reconnect and repeat play.",
+  "description": "Rock-paper-scissors reference lifecycle covering automatic enrollment of all ordinary table members, host-as-player and host-as-observer starts, three or more players, hidden choices, explicit atomic host reveal, unauthorized reveal rejection, reconnect and repeat play.",
   "actors": {
-    "organizer": {
-      "participant_id": "pt-organizer",
-      "token": "tok-organizer"
+    "host": {
+      "participant_id": "pt-host",
+      "token": "tok-host"
     },
     "alice": {
       "participant_id": "pt-alice",
@@ -41,15 +41,15 @@
           "game_types": [
             {
               "game_type": "rock_paper_scissors",
-              "organizer_participation": "optional"
+              "host_participation": "optional"
             }
           ]
         }
       }
     },
     {
-      "name": "organizer creates free table",
-      "actor": "organizer",
+      "name": "host creates free table",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables"
@@ -62,11 +62,11 @@
           "name": "Table",
           "public_id": "A7F2",
           "status": "open",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             }
           ],
           "current_game_id": null
@@ -74,8 +74,8 @@
       }
     },
     {
-      "name": "organizer creates invitation",
-      "actor": "organizer",
+      "name": "host creates invitation",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-1/invitations"
@@ -109,11 +109,11 @@
           "name": "Table",
           "public_id": "A7F2",
           "status": "open",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             },
             {
               "participant_id": "pt-alice",
@@ -143,11 +143,11 @@
           "name": "Table",
           "public_id": "A7F2",
           "status": "open",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             },
             {
               "participant_id": "pt-alice",
@@ -181,11 +181,11 @@
           "name": "Table",
           "public_id": "A7F2",
           "status": "open",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             },
             {
               "participant_id": "pt-alice",
@@ -223,11 +223,11 @@
           "name": "Table",
           "public_id": "A7F2",
           "status": "open",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             },
             {
               "participant_id": "pt-alice",
@@ -283,7 +283,7 @@
       }
     },
     {
-      "name": "non-organizer cannot create invitation",
+      "name": "non-host cannot create invitation",
       "actor": "bob",
       "request": {
         "method": "POST",
@@ -294,15 +294,15 @@
         "schema": "ErrorEnvelope",
         "body": {
           "error": {
-            "code": "not_organizer",
-            "message": "Only the table organizer may perform this operation."
+            "code": "not_host",
+            "message": "Only the table host may perform this operation."
           }
         }
       }
     },
     {
-      "name": "organizer lists active invitations",
-      "actor": "organizer",
+      "name": "host lists active invitations",
+      "actor": "host",
       "request": {
         "method": "GET",
         "path": "/v2/tables/tbl-1/invitations"
@@ -322,15 +322,15 @@
       }
     },
     {
-      "name": "organizer starts game and participates as player",
-      "actor": "organizer",
+      "name": "host starts game and participates as player",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-1/games",
         "body_schema": "StartGameRequest",
         "body": {
           "game_type": "rock_paper_scissors",
-          "organizer_participates": true
+          "host_participates": true
         }
       },
       "expect": {
@@ -342,12 +342,12 @@
           "game_type": "rock_paper_scissors",
           "status": "active",
           "you": {
-            "participant_id": "pt-organizer",
+            "participant_id": "pt-host",
             "role": "player"
           },
           "players": [
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-host",
               "submitted": false,
               "choice": null
             },
@@ -372,14 +372,14 @@
     },
     {
       "name": "second active game is rejected",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-1/games",
         "body_schema": "StartGameRequest",
         "body": {
           "game_type": "rock_paper_scissors",
-          "organizer_participates": true
+          "host_participates": true
         }
       },
       "expect": {
@@ -397,7 +397,7 @@
       }
     },
     {
-      "name": "non-organizer cannot start a game",
+      "name": "non-host cannot start a game",
       "actor": "bob",
       "request": {
         "method": "POST",
@@ -405,7 +405,7 @@
         "body_schema": "StartGameRequest",
         "body": {
           "game_type": "rock_paper_scissors",
-          "organizer_participates": true
+          "host_participates": true
         }
       },
       "expect": {
@@ -413,8 +413,8 @@
         "schema": "ErrorEnvelope",
         "body": {
           "error": {
-            "code": "not_organizer",
-            "message": "Only the table organizer may perform this operation."
+            "code": "not_host",
+            "message": "Only the table host may perform this operation."
           }
         }
       }
@@ -446,7 +446,7 @@
           },
           "players": [
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-host",
               "submitted": false,
               "choice": null
             },
@@ -471,7 +471,7 @@
     },
     {
       "name": "reveal before all submissions is rejected",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-1/games/game-1/reveal"
@@ -492,7 +492,7 @@
     },
     {
       "name": "opponent sees submission without alice choice",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "GET",
         "path": "/v2/tables/tbl-1/games/game-1"
@@ -506,12 +506,12 @@
           "game_type": "rock_paper_scissors",
           "status": "active",
           "you": {
-            "participant_id": "pt-organizer",
+            "participant_id": "pt-host",
             "role": "player"
           },
           "players": [
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-host",
               "submitted": false,
               "choice": null
             },
@@ -561,7 +561,7 @@
           },
           "players": [
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-host",
               "submitted": false,
               "choice": null
             },
@@ -638,7 +638,7 @@
           },
           "players": [
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-host",
               "submitted": false,
               "choice": null
             },
@@ -688,7 +688,7 @@
           },
           "players": [
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-host",
               "submitted": false,
               "choice": null
             },
@@ -712,8 +712,8 @@
       }
     },
     {
-      "name": "organizer submits rock; all submitted but game stays active",
-      "actor": "organizer",
+      "name": "host submits rock; all submitted but game stays active",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-1/games/game-1/actions",
@@ -733,12 +733,12 @@
           "game_type": "rock_paper_scissors",
           "status": "active",
           "you": {
-            "participant_id": "pt-organizer",
+            "participant_id": "pt-host",
             "role": "player"
           },
           "players": [
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-host",
               "submitted": true,
               "choice": "rock"
             },
@@ -782,7 +782,7 @@
           },
           "players": [
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-host",
               "submitted": true,
               "choice": null
             },
@@ -826,7 +826,7 @@
           },
           "players": [
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-host",
               "submitted": true,
               "choice": null
             },
@@ -861,8 +861,8 @@
         "schema": "ErrorEnvelope",
         "body": {
           "error": {
-            "code": "not_organizer",
-            "message": "Only the table organizer may perform this operation."
+            "code": "not_host",
+            "message": "Only the table host may perform this operation."
           }
         }
       }
@@ -879,8 +879,8 @@
         "schema": "ErrorEnvelope",
         "body": {
           "error": {
-            "code": "not_organizer",
-            "message": "Only the table organizer may perform this operation."
+            "code": "not_host",
+            "message": "Only the table host may perform this operation."
           }
         }
       }
@@ -904,8 +904,8 @@
       }
     },
     {
-      "name": "organizer reveal makes all choices visible atomically",
-      "actor": "organizer",
+      "name": "host reveal makes all choices visible atomically",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-1/games/game-1/reveal"
@@ -919,12 +919,12 @@
           "game_type": "rock_paper_scissors",
           "status": "completed",
           "you": {
-            "participant_id": "pt-organizer",
+            "participant_id": "pt-host",
             "role": "player"
           },
           "players": [
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-host",
               "submitted": true,
               "choice": "rock"
             },
@@ -968,7 +968,7 @@
           },
           "players": [
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-host",
               "submitted": true,
               "choice": "rock"
             },
@@ -1012,7 +1012,7 @@
           },
           "players": [
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-host",
               "submitted": true,
               "choice": "rock"
             },
@@ -1056,7 +1056,7 @@
           },
           "players": [
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-host",
               "submitted": true,
               "choice": "rock"
             },
@@ -1081,7 +1081,7 @@
     },
     {
       "name": "table is ready for repeat play after reveal",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "GET",
         "path": "/v2/tables/tbl-1"
@@ -1094,11 +1094,11 @@
           "name": "Table",
           "public_id": "A7F2",
           "status": "open",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             },
             {
               "participant_id": "pt-alice",
@@ -1118,15 +1118,15 @@
       }
     },
     {
-      "name": "organizer starts repeat game as observer",
-      "actor": "organizer",
+      "name": "host starts repeat game as observer",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-1/games",
         "body_schema": "StartGameRequest",
         "body": {
           "game_type": "rock_paper_scissors",
-          "organizer_participates": false
+          "host_participates": false
         }
       },
       "expect": {
@@ -1138,7 +1138,7 @@
           "game_type": "rock_paper_scissors",
           "status": "active",
           "you": {
-            "participant_id": "pt-organizer",
+            "participant_id": "pt-host",
             "role": "observer"
           },
           "players": [
@@ -1298,7 +1298,7 @@
     },
     {
       "name": "organizing observer sees all submitted without choices before reveal",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "GET",
         "path": "/v2/tables/tbl-1/games/game-2"
@@ -1312,7 +1312,7 @@
           "game_type": "rock_paper_scissors",
           "status": "active",
           "you": {
-            "participant_id": "pt-organizer",
+            "participant_id": "pt-host",
             "role": "observer"
           },
           "players": [
@@ -1336,8 +1336,8 @@
       }
     },
     {
-      "name": "organizer observer reveals repeat game atomically",
-      "actor": "organizer",
+      "name": "host observer reveals repeat game atomically",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-1/games/game-2/reveal"
@@ -1351,7 +1351,7 @@
           "game_type": "rock_paper_scissors",
           "status": "completed",
           "you": {
-            "participant_id": "pt-organizer",
+            "participant_id": "pt-host",
             "role": "observer"
           },
           "players": [
@@ -1414,15 +1414,15 @@
       }
     },
     {
-      "name": "organizer starts cancellable game as player",
-      "actor": "organizer",
+      "name": "host starts cancellable game as player",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-1/games",
         "body_schema": "StartGameRequest",
         "body": {
           "game_type": "rock_paper_scissors",
-          "organizer_participates": true
+          "host_participates": true
         }
       },
       "expect": {
@@ -1434,12 +1434,12 @@
           "game_type": "rock_paper_scissors",
           "status": "active",
           "you": {
-            "participant_id": "pt-organizer",
+            "participant_id": "pt-host",
             "role": "player"
           },
           "players": [
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-host",
               "submitted": false,
               "choice": null
             },
@@ -1489,7 +1489,7 @@
           },
           "players": [
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-host",
               "submitted": false,
               "choice": null
             },
@@ -1513,8 +1513,8 @@
       }
     },
     {
-      "name": "organizer cancels game without revealing choice",
-      "actor": "organizer",
+      "name": "host cancels game without revealing choice",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-1/games/game-3/cancel"
@@ -1528,12 +1528,12 @@
           "game_type": "rock_paper_scissors",
           "status": "cancelled",
           "you": {
-            "participant_id": "pt-organizer",
+            "participant_id": "pt-host",
             "role": "player"
           },
           "players": [
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-host",
               "submitted": false,
               "choice": null
             },
@@ -1577,7 +1577,7 @@
           },
           "players": [
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-host",
               "submitted": false,
               "choice": null
             },
@@ -1621,7 +1621,7 @@
           },
           "players": [
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-host",
               "submitted": false,
               "choice": null
             },
@@ -1645,8 +1645,8 @@
       }
     },
     {
-      "name": "organizer closes table",
-      "actor": "organizer",
+      "name": "host closes table",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-1/close"
@@ -1659,11 +1659,11 @@
           "name": "Table",
           "public_id": "A7F2",
           "status": "closed",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             },
             {
               "participant_id": "pt-alice",
@@ -1684,14 +1684,14 @@
     },
     {
       "name": "closed table rejects new game",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-1/games",
         "body_schema": "StartGameRequest",
         "body": {
           "game_type": "rock_paper_scissors",
-          "organizer_participates": true
+          "host_participates": true
         }
       },
       "expect": {
@@ -1710,7 +1710,7 @@
     },
     {
       "name": "closed table rejects new invitation",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-1/invitations"
@@ -1756,7 +1756,7 @@
     },
     {
       "name": "closed table rejects invitation revocation",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "DELETE",
         "path": "/v2/tables/tbl-1/invitations/inv-1"
@@ -1817,7 +1817,7 @@
           },
           "players": [
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-host",
               "submitted": true,
               "choice": "rock"
             },
@@ -1857,7 +1857,7 @@
               "game_type": "rock_paper_scissors",
               "status": "completed",
               "player_ids": [
-                "pt-organizer",
+                "pt-host",
                 "pt-alice",
                 "pt-bob",
                 "pt-carol"
@@ -1878,7 +1878,7 @@
               "game_type": "rock_paper_scissors",
               "status": "cancelled",
               "player_ids": [
-                "pt-organizer",
+                "pt-host",
                 "pt-alice",
                 "pt-bob",
                 "pt-carol"
@@ -1903,11 +1903,11 @@
           "name": "Table",
           "public_id": "A7F2",
           "status": "closed",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             },
             {
               "participant_id": "pt-alice",
@@ -1928,7 +1928,7 @@
     },
     {
       "name": "closing already closed table is idempotent",
-      "actor": "organizer",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-1/close"
@@ -1941,11 +1941,11 @@
           "name": "Table",
           "public_id": "A7F2",
           "status": "closed",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             },
             {
               "participant_id": "pt-alice",

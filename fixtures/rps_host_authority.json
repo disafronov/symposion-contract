@@ -1,11 +1,11 @@
 {
   "fixture_version": 1,
   "kind": "scenario",
-  "description": "Organizer remains organizer and table authority remains independent of game role: an observing organizer cannot submit player actions but can reveal rock-paper-scissors choices atomically for all table members.",
+  "description": "Host remains host and table authority remains independent of game role: an observing host cannot submit player actions but can reveal rock-paper-scissors choices atomically for all table members.",
   "actors": {
-    "organizer": {
-      "participant_id": "pt-organizer",
-      "token": "tok-organizer"
+    "host": {
+      "participant_id": "pt-host",
+      "token": "tok-host"
     },
     "alice": {
       "participant_id": "pt-alice",
@@ -18,8 +18,8 @@
   },
   "steps": [
     {
-      "name": "organizer creates authority scenario table",
-      "actor": "organizer",
+      "name": "host creates authority scenario table",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables"
@@ -32,11 +32,11 @@
           "name": "Table",
           "public_id": "C9D4",
           "status": "open",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             }
           ],
           "current_game_id": null
@@ -44,8 +44,8 @@
       }
     },
     {
-      "name": "organizer creates invitation",
-      "actor": "organizer",
+      "name": "host creates invitation",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-3/invitations"
@@ -79,11 +79,11 @@
           "name": "Table",
           "public_id": "C9D4",
           "status": "open",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             },
             {
               "participant_id": "pt-alice",
@@ -113,11 +113,11 @@
           "name": "Table",
           "public_id": "C9D4",
           "status": "open",
-          "organizer_id": "pt-organizer",
+          "host_id": "pt-host",
           "members": [
             {
-              "participant_id": "pt-organizer",
-              "role": "organizer"
+              "participant_id": "pt-host",
+              "role": "host"
             },
             {
               "participant_id": "pt-alice",
@@ -133,15 +133,15 @@
       }
     },
     {
-      "name": "organizer starts game and remains observer",
-      "actor": "organizer",
+      "name": "host starts game and remains observer",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-3/games",
         "body_schema": "StartGameRequest",
         "body": {
           "game_type": "rock_paper_scissors",
-          "organizer_participates": false
+          "host_participates": false
         }
       },
       "expect": {
@@ -153,7 +153,7 @@
           "game_type": "rock_paper_scissors",
           "status": "active",
           "you": {
-            "participant_id": "pt-organizer",
+            "participant_id": "pt-host",
             "role": "observer"
           },
           "players": [
@@ -172,8 +172,8 @@
       }
     },
     {
-      "name": "organizer observer cannot submit player action",
-      "actor": "organizer",
+      "name": "host observer cannot submit player action",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-3/games/game-5/actions",
@@ -276,8 +276,8 @@
       }
     },
     {
-      "name": "organizer observer sees no choices before reveal even when all submitted",
-      "actor": "organizer",
+      "name": "host observer sees no choices before reveal even when all submitted",
+      "actor": "host",
       "request": {
         "method": "GET",
         "path": "/v2/tables/tbl-3/games/game-5"
@@ -291,7 +291,7 @@
           "game_type": "rock_paper_scissors",
           "status": "active",
           "you": {
-            "participant_id": "pt-organizer",
+            "participant_id": "pt-host",
             "role": "observer"
           },
           "players": [
@@ -310,8 +310,8 @@
       }
     },
     {
-      "name": "organizer reveals as table authority while observer",
-      "actor": "organizer",
+      "name": "host reveals as table authority while observer",
+      "actor": "host",
       "request": {
         "method": "POST",
         "path": "/v2/tables/tbl-3/games/game-5/reveal"
@@ -325,7 +325,7 @@
           "game_type": "rock_paper_scissors",
           "status": "completed",
           "you": {
-            "participant_id": "pt-organizer",
+            "participant_id": "pt-host",
             "role": "observer"
           },
           "players": [
