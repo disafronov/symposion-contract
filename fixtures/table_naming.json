@@ -22,7 +22,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables"
+        "path": "/v2/tables"
       },
       "expect": {
         "status": 201,
@@ -48,7 +48,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-naming/rename",
+        "path": "/v2/tables/tbl-naming/rename",
         "body_schema": "RenameTableRequest",
         "body": {
           "name": "Friday Games"
@@ -78,7 +78,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-naming/rename",
+        "path": "/v2/tables/tbl-naming/rename",
         "body_schema": "RenameTableRequest",
         "body": {
           "name": "Friday Games"
@@ -108,7 +108,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-naming/invitations"
+        "path": "/v2/tables/tbl-naming/invitations"
       },
       "expect": {
         "status": 201,
@@ -125,7 +125,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v1/invitations/accept",
+        "path": "/v2/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-naming"
@@ -159,7 +159,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-naming/rename",
+        "path": "/v2/tables/tbl-naming/rename",
         "body": {
           "name": "Alice Games"
         }
@@ -180,7 +180,7 @@
       "actor": "dave",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-naming/rename",
+        "path": "/v2/tables/tbl-naming/rename",
         "body": {
           "name": "Dave Games"
         }
@@ -201,7 +201,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-naming/rename",
+        "path": "/v2/tables/tbl-naming/rename",
         "body": {
           "name": ""
         }
@@ -222,7 +222,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-naming/rename",
+        "path": "/v2/tables/tbl-naming/rename",
         "body": {}
       },
       "expect": {
@@ -241,7 +241,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-naming/rename",
+        "path": "/v2/tables/tbl-naming/rename",
         "body": {
           "name": "   "
         }
@@ -262,7 +262,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-naming/rename",
+        "path": "/v2/tables/tbl-naming/rename",
         "body": {
           "name": " Friday Games "
         }
@@ -283,7 +283,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-naming/rename",
+        "path": "/v2/tables/tbl-naming/rename",
         "body": {
           "name": "Friday\nGames"
         }
@@ -304,7 +304,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-naming/rename",
+        "path": "/v2/tables/tbl-naming/rename",
         "body": {
           "name": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
         }
@@ -325,7 +325,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables"
+        "path": "/v2/tables"
       },
       "expect": {
         "status": 201,
@@ -351,7 +351,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-naming-2/rename",
+        "path": "/v2/tables/tbl-naming-2/rename",
         "body_schema": "RenameTableRequest",
         "body": {
           "name": "Friday Games"
@@ -381,7 +381,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-naming/close"
+        "path": "/v2/tables/tbl-naming/close"
       },
       "expect": {
         "status": 200,
@@ -411,7 +411,7 @@
       "actor": "alice",
       "request": {
         "method": "GET",
-        "path": "/v1/tables/tbl-naming"
+        "path": "/v2/tables/tbl-naming"
       },
       "expect": {
         "status": 200,
@@ -441,7 +441,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-naming/rename",
+        "path": "/v2/tables/tbl-naming/rename",
         "body_schema": "RenameTableRequest",
         "body": {
           "name": "After Close"

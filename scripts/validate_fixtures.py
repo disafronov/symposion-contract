@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Validate the Symposion v1 wire contract and its executable fixtures.
+"""Validate the Symposion v2 wire contract and its executable fixtures.
 
 The validator uses only the Python standard library. It validates fixture
 payloads against the schemas in protocol/openapi.json, checks OpenAPI
 references and endpoint coverage, verifies structural separation of table,
 generic game-session and rock-paper-scissors schemas, checks compatibility with
-unknown error values, and enforces protocol invariants such as hidden-choice
-visibility before explicit reveal, organizer-only atomic reveal, organizer table
-authority while observing, table naming, rename validation, table listing,
-public identifier stability, three or more players, reconnect, repeat play and
-error coverage.
+unknown error values, and enforces protocol invariants such as automatic
+enrollment of all ordinary table members, organizer participation cases,
+membership lifecycle during active games, hidden-choice visibility before
+explicit reveal, organizer-only atomic reveal, organizer table authority while
+observing, table naming, rename validation, table listing, public identifier
+stability, three or more players, reconnect, repeat play and error coverage.
 """
 
 from __future__ import annotations
@@ -29,25 +30,23 @@ NAMING_PATH = ROOT / "fixtures" / "table_naming.json"
 LISTING_PATH = ROOT / "fixtures" / "table_listing.json"
 
 EXPECTED_OPERATIONS = {
-    ("/v1/protocol", "get"),
-    ("/v1/tables", "get"),
-    ("/v1/tables", "post"),
-    ("/v1/tables/{table_id}", "get"),
-    ("/v1/tables/{table_id}/rename", "post"),
-    ("/v1/tables/{table_id}/invitations", "post"),
-    ("/v1/tables/{table_id}/invitations", "get"),
-    ("/v1/tables/{table_id}/invitations/{invitation_id}", "delete"),
-    ("/v1/invitations/accept", "post"),
-    ("/v1/tables/{table_id}/members/{participant_id}", "delete"),
-    ("/v1/tables/{table_id}/close", "post"),
-    ("/v1/tables/{table_id}/games", "get"),
-    ("/v1/tables/{table_id}/games", "post"),
-    ("/v1/tables/{table_id}/games/{game_id}", "get"),
-    ("/v1/tables/{table_id}/games/{game_id}/players", "post"),
-    ("/v1/tables/{table_id}/games/{game_id}/start", "post"),
-    ("/v1/tables/{table_id}/games/{game_id}/actions", "post"),
-    ("/v1/tables/{table_id}/games/{game_id}/reveal", "post"),
-    ("/v1/tables/{table_id}/games/{game_id}/cancel", "post"),
+    ("/v2/protocol", "get"),
+    ("/v2/tables", "get"),
+    ("/v2/tables", "post"),
+    ("/v2/tables/{table_id}", "get"),
+    ("/v2/tables/{table_id}/rename", "post"),
+    ("/v2/tables/{table_id}/invitations", "post"),
+    ("/v2/tables/{table_id}/invitations", "get"),
+    ("/v2/tables/{table_id}/invitations/{invitation_id}", "delete"),
+    ("/v2/invitations/accept", "post"),
+    ("/v2/tables/{table_id}/members/{participant_id}", "delete"),
+    ("/v2/tables/{table_id}/close", "post"),
+    ("/v2/tables/{table_id}/games", "get"),
+    ("/v2/tables/{table_id}/games", "post"),
+    ("/v2/tables/{table_id}/games/{game_id}", "get"),
+    ("/v2/tables/{table_id}/games/{game_id}/actions", "post"),
+    ("/v2/tables/{table_id}/games/{game_id}/reveal", "post"),
+    ("/v2/tables/{table_id}/games/{game_id}/cancel", "post"),
 }
 
 ANNOTATION_KEYWORDS = {"description", "title", "discriminator", "x-known-values"}
@@ -298,8 +297,10 @@ def validate_openapi(document: dict[str, Any]) -> tuple[list[str], dict[str, int
     operation_ids: set[str] = set()
     http_methods = {"get", "post", "delete", "put", "patch"}
     for path, path_item in paths.items():
-        if not path.startswith("/v1/"):
-            errors.append(f"openapi.json: path {path!r} must be under /v1/")
+        if not path.startswith("/v2/"):
+            errors.append(f"openapi.json: path {path!r} must be under /v2/")
+        if "/players" in path or path.endswith("/start"):
+            errors.append(f"openapi.json: path {path!r} must not define manual join or separate start operations")
         if not isinstance(path_item, dict):
             errors.append(f"openapi.json: invalid path item for {path!r}")
             continue
@@ -360,6 +361,8 @@ def validate_architecture(document: dict[str, Any], validator: SchemaValidator) 
     ]
     generic_session_schemas = [
         "GameType",
+        "OrganizerParticipation",
+        "GameTypeInfo",
         "GameStatus",
         "GameRole",
         "YouView",
@@ -368,7 +371,7 @@ def validate_architecture(document: dict[str, Any], validator: SchemaValidator) 
         "GenericGameView",
         "GameSummary",
         "GameList",
-        "CreateGameRequest",
+        "StartGameRequest",
     ]
     game_specific_schemas = [
         "RpsChoice",
@@ -397,13 +400,53 @@ def validate_architecture(document: dict[str, Any], validator: SchemaValidator) 
     status_schema = require("GameStatus")
     if status_schema is not None:
         status_values = set(status_schema.get("enum", []))
-        expected_statuses = {"open", "active", "completed", "cancelled"}
+        expected_statuses = {"active", "completed", "cancelled"}
         if "revealed" in status_values:
             errors.append("openapi.json: generic GameStatus must not contain RPS-specific revealed status")
+        if "open" in status_values:
+            errors.append("openapi.json: generic GameStatus must not define an open pre-start status")
         if status_values != expected_statuses:
             errors.append(
                 f"openapi.json: generic GameStatus must define {sorted(expected_statuses)}, got {sorted(status_values)}"
             )
+
+    participation_schema = require("OrganizerParticipation")
+    if participation_schema is not None:
+        participation_values = set(participation_schema.get("enum", []))
+        expected_participation = {"optional", "required", "prohibited"}
+        if participation_values != expected_participation:
+            errors.append(
+                "openapi.json: OrganizerParticipation must define "
+                f"{sorted(expected_participation)}, got {sorted(participation_values)}"
+            )
+
+    game_type_info = require("GameTypeInfo")
+    if game_type_info is not None:
+        if set(game_type_info.get("required", [])) != {"game_type", "organizer_participation"}:
+            errors.append("openapi.json: GameTypeInfo must require game_type and organizer_participation")
+        info_refs = set(collect_refs(game_type_info))
+        if "#/components/schemas/GameType" not in info_refs:
+            errors.append("openapi.json: GameTypeInfo must reference GameType")
+        if "#/components/schemas/OrganizerParticipation" not in info_refs:
+            errors.append("openapi.json: GameTypeInfo must reference OrganizerParticipation")
+
+    protocol_info = require("ProtocolInfo")
+    if protocol_info is not None:
+        game_types_property = protocol_info.get("properties", {}).get("game_types", {})
+        if game_types_property.get("items", {}).get("$ref") != "#/components/schemas/GameTypeInfo":
+            errors.append("openapi.json: ProtocolInfo game_types must list GameTypeInfo entries")
+        if protocol_info.get("properties", {}).get("wire_version", {}).get("const") != 2:
+            errors.append("openapi.json: ProtocolInfo wire_version must be 2")
+
+    start_request = require("StartGameRequest")
+    if start_request is not None:
+        if set(start_request.get("required", [])) != {"game_type", "organizer_participates"}:
+            errors.append("openapi.json: StartGameRequest must require game_type and organizer_participates")
+        properties = start_request.get("properties", {})
+        if properties.get("organizer_participates", {}).get("type") != "boolean":
+            errors.append("openapi.json: StartGameRequest organizer_participates must be a boolean")
+        if properties.get("game_type", {}).get("$ref") != "#/components/schemas/GameType":
+            errors.append("openapi.json: StartGameRequest must reference GameType")
 
     player_schema = require("PlayerView")
     if player_schema is not None:
@@ -415,16 +458,16 @@ def validate_architecture(document: dict[str, Any], validator: SchemaValidator) 
     # Table operations must not depend on game-specific response schemas.
     paths = document.get("paths", {})
     table_operation_paths = [
-        ("/v1/tables", "get"),
-        ("/v1/tables", "post"),
-        ("/v1/tables/{table_id}", "get"),
-        ("/v1/tables/{table_id}/rename", "post"),
-        ("/v1/tables/{table_id}/invitations", "post"),
-        ("/v1/tables/{table_id}/invitations", "get"),
-        ("/v1/tables/{table_id}/invitations/{invitation_id}", "delete"),
-        ("/v1/invitations/accept", "post"),
-        ("/v1/tables/{table_id}/members/{participant_id}", "delete"),
-        ("/v1/tables/{table_id}/close", "post"),
+        ("/v2/tables", "get"),
+        ("/v2/tables", "post"),
+        ("/v2/tables/{table_id}", "get"),
+        ("/v2/tables/{table_id}/rename", "post"),
+        ("/v2/tables/{table_id}/invitations", "post"),
+        ("/v2/tables/{table_id}/invitations", "get"),
+        ("/v2/tables/{table_id}/invitations/{invitation_id}", "delete"),
+        ("/v2/invitations/accept", "post"),
+        ("/v2/tables/{table_id}/members/{participant_id}", "delete"),
+        ("/v2/tables/{table_id}/close", "post"),
     ]
     for path, method in table_operation_paths:
         operation = paths.get(path, {}).get(method)
@@ -486,23 +529,30 @@ def validate_architecture(document: dict[str, Any], validator: SchemaValidator) 
         if mapping.get("rock_paper_scissors") != "#/components/schemas/RpsActionRequest":
             errors.append("openapi.json: GameActionRequest discriminator must map rock_paper_scissors")
 
-    reveal_operation = paths.get("/v1/tables/{table_id}/games/{game_id}/reveal", {}).get("post")
+    reveal_operation = paths.get("/v2/tables/{table_id}/games/{game_id}/reveal", {}).get("post")
     if isinstance(reveal_operation, dict):
         if "rps" not in reveal_operation.get("tags", []):
             errors.append("openapi.json: reveal operation must be tagged as RPS-specific")
         if "#/components/schemas/RpsGameView" not in collect_refs(reveal_operation):
             errors.append("openapi.json: reveal operation must respond with RpsGameView")
-    actions_operation = paths.get("/v1/tables/{table_id}/games/{game_id}/actions", {}).get("post")
+    actions_operation = paths.get("/v2/tables/{table_id}/games/{game_id}/actions", {}).get("post")
     if isinstance(actions_operation, dict):
         if "#/components/schemas/GameActionRequest" not in collect_refs(actions_operation):
             errors.append("openapi.json: actions operation must use discriminated GameActionRequest")
+    start_operation = paths.get("/v2/tables/{table_id}/games", {}).get("post")
+    if isinstance(start_operation, dict):
+        if "#/components/schemas/StartGameRequest" not in collect_refs(start_operation):
+            errors.append("openapi.json: start operation must use StartGameRequest")
+        start_description = start_operation.get("description", "")
+        if "organizer_participates" not in start_description:
+            errors.append("openapi.json: start operation must describe explicit organizer participation")
 
     # Adding a future game type must not require RPS fields in generic session/player payloads.
     future_view = {
         "game_id": "game-future",
         "table_id": "tbl-future",
         "game_type": "future_game_type",
-        "status": "open",
+        "status": "active",
         "you": {"participant_id": "pt-future", "role": "observer"},
         "players": [{"participant_id": "pt-future"}],
     }
@@ -630,6 +680,14 @@ class Coverage:
         self.table_renamed_seen = False
         self.table_listing_seen = False
         self.table_listing_empty_seen = False
+        self.automatic_enrollment_seen = False
+        self.organizer_player_start_seen = False
+        self.organizer_observer_start_seen = False
+        self.organizer_capability_exposed_seen = False
+        self.late_arrival_rejected_seen = False
+        self.active_departure_allowed_seen = False
+        self.active_departure_rejected_seen = False
+        self.pre_launch_membership_change_seen = False
 
 
 def validate_scenario(
@@ -680,6 +738,35 @@ def validate_scenario(
     revealed_first_step: dict[str, int] = {}
     revealed_views: dict[str, list[tuple[int, dict[str, Any]]]] = {}
     table_public_ids: dict[str, str] = {}
+    table_members: dict[str, list[tuple[str, str]]] = {}
+    table_started: set[str] = set()
+    active_games: dict[str, str] = {}
+    game_status: dict[str, str] = {}
+    game_players: dict[str, list[str]] = {}
+
+    def update_table_membership(value: Any) -> None:
+        """Track current table membership from table views and lists."""
+        if isinstance(value, dict):
+            if (
+                isinstance(value.get("table_id"), str)
+                and isinstance(value.get("organizer_id"), str)
+                and isinstance(value.get("public_id"), str)
+                and isinstance(value.get("members"), list)
+            ):
+                members: list[tuple[str, str]] = []
+                for member in value["members"]:
+                    if (
+                        isinstance(member, dict)
+                        and isinstance(member.get("participant_id"), str)
+                        and isinstance(member.get("role"), str)
+                    ):
+                        members.append((member["participant_id"], member["role"]))
+                table_members[value["table_id"]] = members
+            for item in value.values():
+                update_table_membership(item)
+        elif isinstance(value, list):
+            for item in value:
+                update_table_membership(item)
 
     def collect_table_public_ids(value: Any) -> None:
         """Track public_id stability for every table view observed in the fixture."""
@@ -725,9 +812,22 @@ def validate_scenario(
             fail(f"{step_name}: unsupported method {method!r}")
             continue
         method = method.upper()
-        if not isinstance(req_path, str) or not req_path.startswith("/v1/"):
-            fail(f"{step_name}: path must start with /v1/")
+        if not isinstance(req_path, str) or not req_path.startswith("/v2/"):
+            fail(f"{step_name}: path must start with /v2/")
             continue
+        path_parts = req_path.strip("/").split("/")
+        pre_active_game_id: str | None = None
+        pre_active_table_id: str | None = None
+        if (
+            method == "DELETE"
+            and len(path_parts) == 5
+            and path_parts[1] == "tables"
+            and path_parts[3] == "members"
+        ):
+            pre_active_table_id = path_parts[2]
+            candidate_game_id = active_games.get(pre_active_table_id)
+            if candidate_game_id is not None and game_status.get(candidate_game_id) == "active":
+                pre_active_game_id = candidate_game_id
 
         if "body_schema" in request:
             schema_name = request["body_schema"]
@@ -780,8 +880,101 @@ def validate_scenario(
         actor_id = actor_ids.get(actor) if isinstance(actor, str) else None
         response_body = expect.get("body")
         collect_table_public_ids(response_body)
+        update_table_membership(response_body)
         if isinstance(response_body, dict) and isinstance(response_body.get("organizer_id"), str):
             organizer_ids.add(response_body["organizer_id"])
+
+        if method == "GET" and req_path == "/v2/protocol" and status == 200:
+            if isinstance(response_body, dict) and isinstance(response_body.get("game_types"), list):
+                for entry in response_body["game_types"]:
+                    if (
+                        isinstance(entry, dict)
+                        and entry.get("game_type") == "rock_paper_scissors"
+                        and entry.get("organizer_participation") in {"optional", "required", "prohibited"}
+                    ):
+                        coverage.organizer_capability_exposed_seen = True
+
+        if method == "POST" and len(path_parts) == 4 and path_parts[1] == "tables" and path_parts[3] == "games" and status == 201:
+            table_id = path_parts[2]
+            request_body = request.get("body")
+            players = response_body.get("players", []) if isinstance(response_body, dict) else []
+            actual_player_ids = [
+                player.get("participant_id") for player in players if isinstance(player, dict)
+            ] if isinstance(players, list) else []
+            if not isinstance(response_body, dict) or response_body.get("status") != "active":
+                fail(f"{step_name}: successful game start must return an active game view")
+            if not isinstance(request_body, dict) or not isinstance(request_body.get("organizer_participates"), bool):
+                fail(f"{step_name}: game start request must explicitly state boolean organizer_participates")
+            elif table_id not in table_members:
+                fail(f"{step_name}: game start requires tracked table membership for {table_id!r}")
+            else:
+                members = table_members[table_id]
+                organizers = [pid for pid, role in members if role == "organizer"]
+                ordinary = [pid for pid, role in members if role == "member"]
+                if len(organizers) != 1:
+                    fail(f"{step_name}: table {table_id!r} must have exactly one organizer")
+                else:
+                    organizer_id = organizers[0]
+                    organizer_participates = request_body["organizer_participates"]
+                    expected_players = (
+                        ([organizer_id] if organizer_participates else []) + ordinary
+                    )
+                    if actual_player_ids != expected_players:
+                        fail(
+                            f"{step_name}: game start must enroll organizer only when participating "
+                            f"and all ordinary members automatically; expected {expected_players}, "
+                            f"got {actual_player_ids}"
+                        )
+                    else:
+                        if ordinary:
+                            coverage.automatic_enrollment_seen = True
+                        if actor_id == organizer_id:
+                            expected_role = "player" if organizer_participates else "observer"
+                            you = response_body.get("you", {})
+                            if you.get("role") != expected_role:
+                                fail(f"{step_name}: organizer role must be {expected_role}")
+                            elif organizer_participates:
+                                coverage.organizer_player_start_seen = True
+                            else:
+                                coverage.organizer_observer_start_seen = True
+            if isinstance(response_body, dict) and isinstance(response_body.get("game_id"), str):
+                active_games[table_id] = response_body["game_id"]
+                table_started.add(table_id)
+
+        if method == "DELETE" and len(path_parts) == 5 and path_parts[1] == "tables" and path_parts[3] == "members":
+            table_id = path_parts[2]
+            target_id = path_parts[4]
+            if status == 204:
+                if table_id in table_members:
+                    table_members[table_id] = [
+                        member for member in table_members[table_id] if member[0] != target_id
+                    ]
+                if pre_active_game_id is not None:
+                    coverage.active_departure_allowed_seen = True
+                    if pre_active_game_id in game_players:
+                        game_players[pre_active_game_id] = [
+                            pid for pid in game_players[pre_active_game_id] if pid != target_id
+                        ]
+                elif table_id not in table_started:
+                    coverage.pre_launch_membership_change_seen = True
+            elif status == 409 and pre_active_game_id is not None:
+                code, reason = error_code_and_reason(response_body)
+                if code == "conflict" and reason == "active_game_member":
+                    coverage.active_departure_rejected_seen = True
+
+        if method == "POST" and req_path == "/v2/invitations/accept":
+            if status == 200 and isinstance(response_body, dict) and isinstance(response_body.get("table_id"), str):
+                if response_body["table_id"] not in table_started:
+                    coverage.pre_launch_membership_change_seen = True
+            elif status == 409:
+                code, reason = error_code_and_reason(response_body)
+                if code == "conflict" and reason == "game_in_progress" and any(
+                    game_status.get(gid) == "active" for gid in active_games.values()
+                ):
+                    coverage.late_arrival_rejected_seen = True
+
+        if method == "POST" and req_path.endswith("/close") and status == 200 and len(path_parts) >= 3:
+            active_games.pop(path_parts[2], None)
 
         if method == "POST" and req_path.endswith("/rename") and status == 200:
             coverage.table_renamed_seen = True
@@ -790,7 +983,7 @@ def validate_scenario(
                 if response_body.get("name") != request_body.get("name"):
                     fail(f"{step_name}: rename response name must match the requested name")
 
-        if method == "GET" and req_path == "/v1/tables" and status == 200:
+        if method == "GET" and req_path == "/v2/tables" and status == 200:
             coverage.table_listing_seen = True
             if isinstance(response_body, dict) and response_body.get("tables") == []:
                 coverage.table_listing_empty_seen = True
@@ -822,8 +1015,26 @@ def validate_scenario(
                 fail(f"{step_name}: you.participant_id does not match actor")
             if "result" in body:
                 fail(f"{step_name}: GameView must not contain a winner or outcome")
-            game_status = body.get("status")
+            view_game_id = body.get("game_id")
+            view_status = body.get("status")
             players = body.get("players", [])
+            if isinstance(view_game_id, str) and isinstance(view_status, str):
+                game_status[view_game_id] = view_status
+                if view_status in {"completed", "cancelled"}:
+                    for table_id, game_id in list(active_games.items()):
+                        if game_id == view_game_id:
+                            del active_games[table_id]
+            if isinstance(view_game_id, str) and isinstance(players, list):
+                player_ids = [
+                    player.get("participant_id") for player in players if isinstance(player, dict)
+                ]
+                if view_game_id in game_players and game_players[view_game_id] != player_ids:
+                    fail(
+                        f"{step_name}: game {view_game_id!r} player list changed unexpectedly; "
+                        f"expected {game_players[view_game_id]}, got {player_ids}"
+                    )
+                else:
+                    game_players[view_game_id] = player_ids
             if len(players) >= 3:
                 coverage.three_plus_players_seen = True
             if method == "POST" and req_path.endswith("/reveal") and status == 200:
@@ -831,11 +1042,7 @@ def validate_scenario(
                     coverage.organizer_observer_reveal_seen = True
 
             if body.get("game_type") == "rock_paper_scissors":
-                if game_status == "open":
-                    for player in players:
-                        if player.get("submitted") is not False or player.get("choice") is not None:
-                            fail(f"{step_name}: open game must not expose choices")
-                elif game_status in {"active", "cancelled"}:
+                if view_status in {"active", "cancelled"}:
                     for player in players:
                         owner = player.get("participant_id") == viewer_id
                         submitted = player.get("submitted")
@@ -850,7 +1057,7 @@ def validate_scenario(
                             fail(f"{step_name}: player cannot see own submitted choice")
                         if owner and not submitted and choice is not None:
                             fail(f"{step_name}: unsubmitted owner exposes a choice")
-                    if game_status == "active":
+                    if view_status == "active":
                         if viewer_role == "observer" and all(
                             player.get("choice") is None for player in players
                         ) and any(player.get("submitted") for player in players):
@@ -867,7 +1074,7 @@ def validate_scenario(
                             player.get("submitted") is True for player in players
                         ):
                             coverage.all_submitted_no_reveal_seen = True
-                elif game_status == "completed":
+                elif view_status == "completed":
                     for player in players:
                         if player.get("submitted") is not True:
                             fail(f"{step_name}: completed game requires all players submitted")
@@ -877,16 +1084,15 @@ def validate_scenario(
                         coverage.completed_player_seen = True
                     elif viewer_role == "observer":
                         coverage.completed_observer_seen = True
-                    game_id = body.get("game_id")
-                    revealed_views.setdefault(game_id, []).append((index, body))
-                    revealed_first_step.setdefault(game_id, index)
+                    revealed_views.setdefault(view_game_id, []).append((index, body))
+                    revealed_first_step.setdefault(view_game_id, index)
                 else:
-                    fail(f"{step_name}: unexpected game status {game_status!r}")
+                    fail(f"{step_name}: unexpected game status {view_status!r}")
 
         if "schema" in expect and expect["schema"] == "GameView":
-            game_status = expect["body"].get("status")
+            reveal_status = expect["body"].get("status")
             if method == "POST" and req_path.endswith("/reveal") and status == 200:
-                if game_status != "completed":
+                if reveal_status != "completed":
                     fail(f"{step_name}: successful reveal must return completed status")
 
         if method == "POST" and req_path.endswith("/games") and status == 201:
@@ -997,6 +1203,14 @@ def main() -> int:
         "table_renamed_seen": "successful table rename check",
         "table_listing_seen": "authenticated table listing check",
         "table_listing_empty_seen": "empty table listing check",
+        "automatic_enrollment_seen": "automatic enrollment of all ordinary table members check",
+        "organizer_player_start_seen": "organizer-as-player game start check",
+        "organizer_observer_start_seen": "organizer-as-observer game start check",
+        "organizer_capability_exposed_seen": "organizer participation capability exposure check",
+        "late_arrival_rejected_seen": "late table arrival rejection during active game check",
+        "active_departure_allowed_seen": "allowed active-game departure check",
+        "active_departure_rejected_seen": "minimum-player active-game departure rejection check",
+        "pre_launch_membership_change_seen": "membership change before game launch check",
     }
     for attribute, description in required_coverage.items():
         if not getattr(coverage, attribute):
@@ -1015,9 +1229,10 @@ def main() -> int:
     )
     print(
         "OK: contract layers are separated, unknown error values are accepted, and coverage includes "
-        "three or more players, all submitted without reveal, hidden choices, unauthorized reveal, "
-        "organizer-as-observer reveal, atomic reveal, table naming and listing, reconnect, repeat play "
-        "and all known error values"
+        "automatic enrollment of all ordinary members, organizer-as-player and organizer-as-observer starts, "
+        "organizer participation capability, membership lifecycle during active games, three or more players, "
+        "all submitted without reveal, hidden choices, unauthorized reveal, organizer-as-observer reveal, "
+        "atomic reveal, table naming and listing, reconnect, repeat play and all known error values"
     )
     return 0
 

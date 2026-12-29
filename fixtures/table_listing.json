@@ -1,7 +1,7 @@
 {
   "fixture_version": 1,
   "kind": "scenario",
-  "description": "Authenticated My tables listing for organizer, member, observer and unrelated users, deterministic creation order, empty list, leave and close exclusion and isolation.",
+  "description": "Authenticated My tables listing for organizer, auto-enrolled members and unrelated users, deterministic creation order, empty list, active-game listing, leave and close exclusion and table isolation.",
   "actors": {
     "organizer": {
       "participant_id": "pt-organizer",
@@ -26,7 +26,7 @@
       "actor": null,
       "request": {
         "method": "GET",
-        "path": "/v1/tables"
+        "path": "/v2/tables"
       },
       "expect": {
         "status": 401,
@@ -44,7 +44,7 @@
       "actor": "organizer",
       "request": {
         "method": "GET",
-        "path": "/v1/tables"
+        "path": "/v2/tables"
       },
       "expect": {
         "status": 200,
@@ -59,7 +59,7 @@
       "actor": "dave",
       "request": {
         "method": "GET",
-        "path": "/v1/tables"
+        "path": "/v2/tables"
       },
       "expect": {
         "status": 200,
@@ -74,7 +74,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables"
+        "path": "/v2/tables"
       },
       "expect": {
         "status": 201,
@@ -100,7 +100,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables"
+        "path": "/v2/tables"
       },
       "expect": {
         "status": 201,
@@ -126,7 +126,7 @@
       "actor": "organizer",
       "request": {
         "method": "GET",
-        "path": "/v1/tables"
+        "path": "/v2/tables"
       },
       "expect": {
         "status": 200,
@@ -170,7 +170,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-list/invitations"
+        "path": "/v2/tables/tbl-list/invitations"
       },
       "expect": {
         "status": 201,
@@ -187,7 +187,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v1/invitations/accept",
+        "path": "/v2/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-list"
@@ -221,7 +221,7 @@
       "actor": "bob",
       "request": {
         "method": "POST",
-        "path": "/v1/invitations/accept",
+        "path": "/v2/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-list"
@@ -259,7 +259,7 @@
       "actor": "alice",
       "request": {
         "method": "GET",
-        "path": "/v1/tables"
+        "path": "/v2/tables"
       },
       "expect": {
         "status": 200,
@@ -293,11 +293,11 @@
       }
     },
     {
-      "name": "observer member lists their table",
+      "name": "member bob lists their table",
       "actor": "bob",
       "request": {
         "method": "GET",
-        "path": "/v1/tables"
+        "path": "/v2/tables"
       },
       "expect": {
         "status": 200,
@@ -335,7 +335,7 @@
       "actor": "dave",
       "request": {
         "method": "GET",
-        "path": "/v1/tables"
+        "path": "/v2/tables"
       },
       "expect": {
         "status": 200,
@@ -346,14 +346,15 @@
       }
     },
     {
-      "name": "organizer opens game and remains observer",
+      "name": "organizer starts game and remains observer",
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-list/games",
-        "body_schema": "CreateGameRequest",
+        "path": "/v2/tables/tbl-list/games",
+        "body_schema": "StartGameRequest",
         "body": {
-          "game_type": "rock_paper_scissors"
+          "game_type": "rock_paper_scissors",
+          "organizer_participates": false
         }
       },
       "expect": {
@@ -363,37 +364,19 @@
           "game_id": "game-list",
           "table_id": "tbl-list",
           "game_type": "rock_paper_scissors",
-          "status": "open",
+          "status": "active",
           "you": {
             "participant_id": "pt-organizer",
             "role": "observer"
           },
-          "players": []
-        }
-      }
-    },
-    {
-      "name": "alice joins game as player",
-      "actor": "alice",
-      "request": {
-        "method": "POST",
-        "path": "/v1/tables/tbl-list/games/game-list/players"
-      },
-      "expect": {
-        "status": 200,
-        "schema": "GameView",
-        "body": {
-          "game_id": "game-list",
-          "table_id": "tbl-list",
-          "game_type": "rock_paper_scissors",
-          "status": "open",
-          "you": {
-            "participant_id": "pt-alice",
-            "role": "player"
-          },
           "players": [
             {
               "participant_id": "pt-alice",
+              "submitted": false,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-bob",
               "submitted": false,
               "choice": null
             }
@@ -406,7 +389,7 @@
       "actor": "organizer",
       "request": {
         "method": "GET",
-        "path": "/v1/tables"
+        "path": "/v2/tables"
       },
       "expect": {
         "status": 200,
@@ -454,11 +437,11 @@
       }
     },
     {
-      "name": "member lists table with open game",
+      "name": "member lists table with active game",
       "actor": "alice",
       "request": {
         "method": "GET",
-        "path": "/v1/tables"
+        "path": "/v2/tables"
       },
       "expect": {
         "status": 200,
@@ -492,11 +475,45 @@
       }
     },
     {
-      "name": "alice leaves table",
+      "name": "organizer cancels game before member leaves",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v2/tables/tbl-list/games/game-list/cancel"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-list",
+          "table_id": "tbl-list",
+          "game_type": "rock_paper_scissors",
+          "status": "cancelled",
+          "you": {
+            "participant_id": "pt-organizer",
+            "role": "observer"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": false,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "submitted": false,
+              "choice": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "alice leaves table after cancellation",
       "actor": "alice",
       "request": {
         "method": "DELETE",
-        "path": "/v1/tables/tbl-list/members/pt-alice"
+        "path": "/v2/tables/tbl-list/members/pt-alice"
       },
       "expect": {
         "status": 204
@@ -507,7 +524,7 @@
       "actor": "alice",
       "request": {
         "method": "GET",
-        "path": "/v1/tables"
+        "path": "/v2/tables"
       },
       "expect": {
         "status": 200,
@@ -518,11 +535,11 @@
       }
     },
     {
-      "name": "remaining observer member still lists table",
+      "name": "remaining member still lists table",
       "actor": "bob",
       "request": {
         "method": "GET",
-        "path": "/v1/tables"
+        "path": "/v2/tables"
       },
       "expect": {
         "status": 200,
@@ -545,7 +562,7 @@
                   "role": "member"
                 }
               ],
-              "current_game_id": "game-list"
+              "current_game_id": null
             }
           ]
         }
@@ -556,7 +573,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-list/close"
+        "path": "/v2/tables/tbl-list/close"
       },
       "expect": {
         "status": 200,
@@ -586,7 +603,7 @@
       "actor": "organizer",
       "request": {
         "method": "GET",
-        "path": "/v1/tables"
+        "path": "/v2/tables"
       },
       "expect": {
         "status": 200,
@@ -616,7 +633,7 @@
       "actor": "bob",
       "request": {
         "method": "GET",
-        "path": "/v1/tables"
+        "path": "/v2/tables"
       },
       "expect": {
         "status": 200,

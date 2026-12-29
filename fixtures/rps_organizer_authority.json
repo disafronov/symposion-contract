@@ -1,7 +1,7 @@
 {
   "fixture_version": 1,
   "kind": "scenario",
-  "description": "Organizer table authority is independent of game role: an organizer who is an observer cannot submit player actions but can reveal rock-paper-scissors choices atomically for all table members.",
+  "description": "Organizer remains organizer and table authority remains independent of game role: an observing organizer cannot submit player actions but can reveal rock-paper-scissors choices atomically for all table members.",
   "actors": {
     "organizer": {
       "participant_id": "pt-organizer",
@@ -22,7 +22,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables"
+        "path": "/v2/tables"
       },
       "expect": {
         "status": 201,
@@ -48,7 +48,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-3/invitations"
+        "path": "/v2/tables/tbl-3/invitations"
       },
       "expect": {
         "status": 201,
@@ -65,7 +65,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v1/invitations/accept",
+        "path": "/v2/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-4"
@@ -99,7 +99,7 @@
       "actor": "bob",
       "request": {
         "method": "POST",
-        "path": "/v1/invitations/accept",
+        "path": "/v2/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-4"
@@ -133,104 +133,19 @@
       }
     },
     {
-      "name": "organizer opens game and remains observer",
+      "name": "organizer starts game and remains observer",
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-3/games",
-        "body_schema": "CreateGameRequest",
+        "path": "/v2/tables/tbl-3/games",
+        "body_schema": "StartGameRequest",
         "body": {
-          "game_type": "rock_paper_scissors"
+          "game_type": "rock_paper_scissors",
+          "organizer_participates": false
         }
       },
       "expect": {
         "status": 201,
-        "schema": "GameView",
-        "body": {
-          "game_id": "game-5",
-          "table_id": "tbl-3",
-          "game_type": "rock_paper_scissors",
-          "status": "open",
-          "you": {
-            "participant_id": "pt-organizer",
-            "role": "observer"
-          },
-          "players": []
-        }
-      }
-    },
-    {
-      "name": "alice joins as player",
-      "actor": "alice",
-      "request": {
-        "method": "POST",
-        "path": "/v1/tables/tbl-3/games/game-5/players"
-      },
-      "expect": {
-        "status": 200,
-        "schema": "GameView",
-        "body": {
-          "game_id": "game-5",
-          "table_id": "tbl-3",
-          "game_type": "rock_paper_scissors",
-          "status": "open",
-          "you": {
-            "participant_id": "pt-alice",
-            "role": "player"
-          },
-          "players": [
-            {
-              "participant_id": "pt-alice",
-              "submitted": false,
-              "choice": null
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "bob joins as player",
-      "actor": "bob",
-      "request": {
-        "method": "POST",
-        "path": "/v1/tables/tbl-3/games/game-5/players"
-      },
-      "expect": {
-        "status": 200,
-        "schema": "GameView",
-        "body": {
-          "game_id": "game-5",
-          "table_id": "tbl-3",
-          "game_type": "rock_paper_scissors",
-          "status": "open",
-          "you": {
-            "participant_id": "pt-bob",
-            "role": "player"
-          },
-          "players": [
-            {
-              "participant_id": "pt-alice",
-              "submitted": false,
-              "choice": null
-            },
-            {
-              "participant_id": "pt-bob",
-              "submitted": false,
-              "choice": null
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "organizer starts game while remaining observer",
-      "actor": "organizer",
-      "request": {
-        "method": "POST",
-        "path": "/v1/tables/tbl-3/games/game-5/start"
-      },
-      "expect": {
-        "status": 200,
         "schema": "GameView",
         "body": {
           "game_id": "game-5",
@@ -261,7 +176,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-3/games/game-5/actions",
+        "path": "/v2/tables/tbl-3/games/game-5/actions",
         "body_schema": "GameActionRequest",
         "body": {
           "game_type": "rock_paper_scissors",
@@ -285,7 +200,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-3/games/game-5/actions",
+        "path": "/v2/tables/tbl-3/games/game-5/actions",
         "body_schema": "GameActionRequest",
         "body": {
           "game_type": "rock_paper_scissors",
@@ -325,7 +240,7 @@
       "actor": "bob",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-3/games/game-5/actions",
+        "path": "/v2/tables/tbl-3/games/game-5/actions",
         "body_schema": "GameActionRequest",
         "body": {
           "game_type": "rock_paper_scissors",
@@ -365,7 +280,7 @@
       "actor": "organizer",
       "request": {
         "method": "GET",
-        "path": "/v1/tables/tbl-3/games/game-5"
+        "path": "/v2/tables/tbl-3/games/game-5"
       },
       "expect": {
         "status": 200,
@@ -399,7 +314,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-3/games/game-5/reveal"
+        "path": "/v2/tables/tbl-3/games/game-5/reveal"
       },
       "expect": {
         "status": 200,
@@ -433,7 +348,7 @@
       "actor": "alice",
       "request": {
         "method": "GET",
-        "path": "/v1/tables/tbl-3/games/game-5"
+        "path": "/v2/tables/tbl-3/games/game-5"
       },
       "expect": {
         "status": 200,
@@ -467,7 +382,7 @@
       "actor": "bob",
       "request": {
         "method": "GET",
-        "path": "/v1/tables/tbl-3/games/game-5"
+        "path": "/v2/tables/tbl-3/games/game-5"
       },
       "expect": {
         "status": 200,
