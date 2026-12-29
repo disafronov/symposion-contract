@@ -22,7 +22,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables"
+        "path": "/v3/tables"
       },
       "expect": {
         "status": 201,
@@ -38,8 +38,7 @@
               "participant_id": "pt-host",
               "role": "host"
             }
-          ],
-          "current_game_id": null
+          ]
         }
       }
     },
@@ -48,7 +47,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-naming/rename",
+        "path": "/v3/tables/tbl-naming/rename",
         "body_schema": "RenameTableRequest",
         "body": {
           "name": "Friday Games"
@@ -68,8 +67,7 @@
               "participant_id": "pt-host",
               "role": "host"
             }
-          ],
-          "current_game_id": null
+          ]
         }
       }
     },
@@ -78,7 +76,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-naming/rename",
+        "path": "/v3/tables/tbl-naming/rename",
         "body_schema": "RenameTableRequest",
         "body": {
           "name": "Friday Games"
@@ -98,8 +96,7 @@
               "participant_id": "pt-host",
               "role": "host"
             }
-          ],
-          "current_game_id": null
+          ]
         }
       }
     },
@@ -108,7 +105,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-naming/invitations"
+        "path": "/v3/tables/tbl-naming/invitations"
       },
       "expect": {
         "status": 201,
@@ -125,7 +122,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v2/invitations/accept",
+        "path": "/v3/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-naming"
@@ -149,8 +146,7 @@
               "participant_id": "pt-alice",
               "role": "member"
             }
-          ],
-          "current_game_id": null
+          ]
         }
       }
     },
@@ -159,7 +155,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-naming/rename",
+        "path": "/v3/tables/tbl-naming/rename",
         "body": {
           "name": "Alice Games"
         }
@@ -180,7 +176,7 @@
       "actor": "dave",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-naming/rename",
+        "path": "/v3/tables/tbl-naming/rename",
         "body": {
           "name": "Dave Games"
         }
@@ -201,7 +197,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-naming/rename",
+        "path": "/v3/tables/tbl-naming/rename",
         "body": {
           "name": ""
         }
@@ -222,7 +218,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-naming/rename",
+        "path": "/v3/tables/tbl-naming/rename",
         "body": {}
       },
       "expect": {
@@ -241,7 +237,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-naming/rename",
+        "path": "/v3/tables/tbl-naming/rename",
         "body": {
           "name": "   "
         }
@@ -262,7 +258,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-naming/rename",
+        "path": "/v3/tables/tbl-naming/rename",
         "body": {
           "name": " Friday Games "
         }
@@ -283,7 +279,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-naming/rename",
+        "path": "/v3/tables/tbl-naming/rename",
         "body": {
           "name": "Friday\nGames"
         }
@@ -304,7 +300,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-naming/rename",
+        "path": "/v3/tables/tbl-naming/rename",
         "body": {
           "name": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
         }
@@ -325,7 +321,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables"
+        "path": "/v3/tables"
       },
       "expect": {
         "status": 201,
@@ -341,8 +337,7 @@
               "participant_id": "pt-host",
               "role": "host"
             }
-          ],
-          "current_game_id": null
+          ]
         }
       }
     },
@@ -351,7 +346,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-naming-2/rename",
+        "path": "/v3/tables/tbl-naming-2/rename",
         "body_schema": "RenameTableRequest",
         "body": {
           "name": "Friday Games"
@@ -371,8 +366,7 @@
               "participant_id": "pt-host",
               "role": "host"
             }
-          ],
-          "current_game_id": null
+          ]
         }
       }
     },
@@ -381,7 +375,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-naming/close"
+        "path": "/v3/tables/tbl-naming/close"
       },
       "expect": {
         "status": 200,
@@ -401,8 +395,7 @@
               "participant_id": "pt-alice",
               "role": "member"
             }
-          ],
-          "current_game_id": null
+          ]
         }
       }
     },
@@ -411,7 +404,7 @@
       "actor": "alice",
       "request": {
         "method": "GET",
-        "path": "/v2/tables/tbl-naming"
+        "path": "/v3/tables/tbl-naming"
       },
       "expect": {
         "status": 200,
@@ -431,8 +424,7 @@
               "participant_id": "pt-alice",
               "role": "member"
             }
-          ],
-          "current_game_id": null
+          ]
         }
       }
     },
@@ -441,7 +433,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-naming/rename",
+        "path": "/v3/tables/tbl-naming/rename",
         "body_schema": "RenameTableRequest",
         "body": {
           "name": "After Close"

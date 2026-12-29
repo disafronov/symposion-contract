@@ -1,15 +1,11 @@
 {
   "fixture_version": 1,
   "kind": "scenario",
-  "description": "Invitation revocation, membership changes before launch and during active games including late-arrival and minimum-player departure rules, host participation validation, invalid input, unsupported game types and unknown resources.",
+  "description": "Invitation revocation, membership leave and removal, recipient snapshots and persisted responses, invalid field types, invalid recipients, unknown resources, authentication errors and host closure rules.",
   "actors": {
     "host": {
       "participant_id": "pt-host",
       "token": "tok-host"
-    },
-    "carol": {
-      "participant_id": "pt-carol",
-      "token": "tok-carol"
     },
     "alice": {
       "participant_id": "pt-alice",
@@ -18,6 +14,10 @@
     "bob": {
       "participant_id": "pt-bob",
       "token": "tok-bob"
+    },
+    "carol": {
+      "participant_id": "pt-carol",
+      "token": "tok-carol"
     },
     "dave": {
       "participant_id": "pt-dave",
@@ -30,7 +30,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables"
+        "path": "/v3/tables"
       },
       "expect": {
         "status": 201,
@@ -46,8 +46,7 @@
               "participant_id": "pt-host",
               "role": "host"
             }
-          ],
-          "current_game_id": null
+          ]
         }
       }
     },
@@ -56,7 +55,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-2/invitations"
+        "path": "/v3/tables/tbl-2/invitations"
       },
       "expect": {
         "status": 201,
@@ -69,11 +68,11 @@
       }
     },
     {
-      "name": "carol joins and leaves table before launch",
+      "name": "carol joins table",
       "actor": "carol",
       "request": {
         "method": "POST",
-        "path": "/v2/invitations/accept",
+        "path": "/v3/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-2"
@@ -97,8 +96,7 @@
               "participant_id": "pt-carol",
               "role": "member"
             }
-          ],
-          "current_game_id": null
+          ]
         }
       }
     },
@@ -107,7 +105,7 @@
       "actor": "carol",
       "request": {
         "method": "DELETE",
-        "path": "/v2/tables/tbl-2/members/pt-carol"
+        "path": "/v3/tables/tbl-2/members/pt-carol"
       },
       "expect": {
         "status": 204
@@ -118,7 +116,7 @@
       "actor": "carol",
       "request": {
         "method": "GET",
-        "path": "/v2/tables/tbl-2"
+        "path": "/v3/tables/tbl-2"
       },
       "expect": {
         "status": 403,
@@ -136,7 +134,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-2/invitations"
+        "path": "/v3/tables/tbl-2/invitations"
       },
       "expect": {
         "status": 201,
@@ -153,7 +151,7 @@
       "actor": "host",
       "request": {
         "method": "DELETE",
-        "path": "/v2/tables/tbl-2/invitations/inv-3"
+        "path": "/v3/tables/tbl-2/invitations/inv-3"
       },
       "expect": {
         "status": 204
@@ -164,7 +162,7 @@
       "actor": "carol",
       "request": {
         "method": "POST",
-        "path": "/v2/invitations/accept",
+        "path": "/v3/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-3"
@@ -186,7 +184,7 @@
       "actor": "carol",
       "request": {
         "method": "POST",
-        "path": "/v2/invitations/accept",
+        "path": "/v3/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "unknown-invitation-token"
@@ -208,7 +206,7 @@
       "actor": "host",
       "request": {
         "method": "GET",
-        "path": "/v2/tables/tbl-2/invitations"
+        "path": "/v3/tables/tbl-2/invitations"
       },
       "expect": {
         "status": 200,
@@ -229,7 +227,7 @@
       "actor": "host",
       "request": {
         "method": "DELETE",
-        "path": "/v2/tables/tbl-2/members/pt-host"
+        "path": "/v3/tables/tbl-2/members/pt-host"
       },
       "expect": {
         "status": 409,
@@ -250,7 +248,7 @@
       "actor": "host",
       "request": {
         "method": "DELETE",
-        "path": "/v2/tables/tbl-2/members/pt-carol"
+        "path": "/v3/tables/tbl-2/members/pt-carol"
       },
       "expect": {
         "status": 404,
@@ -268,7 +266,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v2/invitations/accept",
+        "path": "/v3/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-2"
@@ -292,45 +290,67 @@
               "participant_id": "pt-alice",
               "role": "member"
             }
-          ],
-          "current_game_id": null
+          ]
         }
       }
     },
     {
-      "name": "start with too few players is rejected",
-      "actor": "host",
+      "name": "bob joins using active invitation",
+      "actor": "bob",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-2/games",
-        "body_schema": "StartGameRequest",
+        "path": "/v3/invitations/accept",
+        "body_schema": "AcceptInvitationRequest",
         "body": {
-          "game_type": "rock_paper_scissors",
-          "host_participates": false
+          "token": "invite-token-2"
         }
       },
       "expect": {
-        "status": 409,
-        "schema": "ErrorEnvelope",
+        "status": 200,
+        "schema": "TableView",
         "body": {
-          "error": {
-            "code": "conflict",
-            "message": "The game does not have enough players.",
-            "details": {
-              "reason": "not_enough_players"
+          "table_id": "tbl-2",
+          "name": "Table",
+          "public_id": "B8C3",
+          "status": "open",
+          "host_id": "pt-host",
+          "members": [
+            {
+              "participant_id": "pt-host",
+              "role": "host"
+            },
+            {
+              "participant_id": "pt-alice",
+              "role": "member"
+            },
+            {
+              "participant_id": "pt-bob",
+              "role": "member"
             }
-          }
+          ]
         }
       }
     },
     {
-      "name": "start without explicit host participation is rejected",
+      "name": "unsupported field type is rejected",
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-2/games",
+        "path": "/v3/tables/tbl-2/requests",
         "body": {
-          "game_type": "rock_paper_scissors"
+          "title": "Unsupported field",
+          "content": "Choose a number.",
+          "fields": [
+            {
+              "type": "number",
+              "key": "age",
+              "label": "Age"
+            }
+          ],
+          "recipients": [
+            "pt-alice"
+          ],
+          "response_visibility": "hidden_until_reveal"
         }
       },
       "expect": {
@@ -345,53 +365,27 @@
       }
     },
     {
-      "name": "bob joins using active invitation before launch",
-      "actor": "bob",
-      "request": {
-        "method": "POST",
-        "path": "/v2/invitations/accept",
-        "body_schema": "AcceptInvitationRequest",
-        "body": {
-          "token": "invite-token-2"
-        }
-      },
-      "expect": {
-        "status": 200,
-        "schema": "TableView",
-        "body": {
-          "table_id": "tbl-2",
-          "name": "Table",
-          "public_id": "B8C3",
-          "status": "open",
-          "host_id": "pt-host",
-          "members": [
-            {
-              "participant_id": "pt-host",
-              "role": "host"
-            },
-            {
-              "participant_id": "pt-alice",
-              "role": "member"
-            },
-            {
-              "participant_id": "pt-bob",
-              "role": "member"
-            }
-          ],
-          "current_game_id": null
-        }
-      }
-    },
-    {
-      "name": "unsupported game type is rejected",
+      "name": "request with non-member recipient is rejected",
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-2/games",
-        "body_schema": "StartGameRequest",
+        "path": "/v3/tables/tbl-2/requests",
+        "body_schema": "CreateRequestRequest",
         "body": {
-          "game_type": "chess",
-          "host_participates": false
+          "title": "Bad recipient",
+          "content": "Not allowed.",
+          "fields": [
+            {
+              "type": "free_text",
+              "key": "text",
+              "label": "Secret note",
+              "max_length": 200
+            }
+          ],
+          "recipients": [
+            "pt-dave"
+          ],
+          "response_visibility": "hidden_until_reveal"
         }
       },
       "expect": {
@@ -400,97 +394,188 @@
         "body": {
           "error": {
             "code": "invalid_request",
-            "message": "The requested game type is not supported."
+            "message": "Recipients must be current table members."
           }
         }
       }
     },
     {
-      "name": "host starts game with all ordinary members automatically enrolled",
+      "name": "request with duplicate recipient is rejected",
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-2/games",
-        "body_schema": "StartGameRequest",
+        "path": "/v3/tables/tbl-2/requests",
+        "body_schema": "CreateRequestRequest",
         "body": {
-          "game_type": "rock_paper_scissors",
-          "host_participates": true
+          "title": "Duplicate recipient",
+          "content": "Not allowed.",
+          "fields": [
+            {
+              "type": "free_text",
+              "key": "text",
+              "label": "Secret note",
+              "max_length": 200
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-alice"
+          ],
+          "response_visibility": "hidden_until_reveal"
+        }
+      },
+      "expect": {
+        "status": 400,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "invalid_request",
+            "message": "Recipients must be unique current table members."
+          }
+        }
+      }
+    },
+    {
+      "name": "host creates request before membership removal",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-2/requests",
+        "body_schema": "CreateRequestRequest",
+        "body": {
+          "title": "Membership snapshot",
+          "content": "Answer before membership changes.",
+          "fields": [
+            {
+              "type": "free_text",
+              "key": "text",
+              "label": "Secret note",
+              "max_length": 200
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "hidden_until_reveal"
         }
       },
       "expect": {
         "status": 201,
-        "schema": "GameView",
+        "schema": "RequestView",
         "body": {
-          "game_id": "game-4",
+          "request_id": "req-membership-1",
           "table_id": "tbl-2",
-          "game_type": "rock_paper_scissors",
-          "status": "active",
+          "title": "Membership snapshot",
+          "content": "Answer before membership changes.",
+          "fields": [
+            {
+              "type": "free_text",
+              "key": "text",
+              "label": "Secret note",
+              "max_length": 200
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "open",
           "you": {
             "participant_id": "pt-host",
-            "role": "player"
+            "is_recipient": false,
+            "responded": false
           },
-          "players": [
-            {
-              "participant_id": "pt-host",
-              "submitted": false,
-              "choice": null
-            },
+          "responses": [
             {
               "participant_id": "pt-alice",
-              "submitted": false,
-              "choice": null
+              "responded": false,
+              "content": null
             },
             {
               "participant_id": "pt-bob",
-              "submitted": false,
-              "choice": null
+              "responded": false,
+              "content": null
             }
           ]
         }
       }
     },
     {
-      "name": "late table arrival during active game is rejected",
-      "actor": "dave",
+      "name": "bob submits response before removal",
+      "actor": "bob",
       "request": {
         "method": "POST",
-        "path": "/v2/invitations/accept",
-        "body_schema": "AcceptInvitationRequest",
+        "path": "/v3/tables/tbl-2/requests/req-membership-1/responses",
+        "body_schema": "SubmitResponseRequest",
         "body": {
-          "token": "invite-token-2"
+          "content": {
+            "text": "bob persisted answer"
+          }
         }
       },
       "expect": {
-        "status": 409,
-        "schema": "ErrorEnvelope",
+        "status": 200,
+        "schema": "RequestView",
         "body": {
-          "error": {
-            "code": "conflict",
-            "message": "A game is active at this table.",
-            "details": {
-              "reason": "game_in_progress"
+          "request_id": "req-membership-1",
+          "table_id": "tbl-2",
+          "title": "Membership snapshot",
+          "content": "Answer before membership changes.",
+          "fields": [
+            {
+              "type": "free_text",
+              "key": "text",
+              "label": "Secret note",
+              "max_length": 200
             }
-          }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-bob",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": false,
+              "content": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": {
+                "text": "bob persisted answer"
+              }
+            }
+          ]
         }
       }
     },
     {
-      "name": "host removes active player while minimum remains satisfied",
+      "name": "host removes bob while request exists",
       "actor": "host",
       "request": {
         "method": "DELETE",
-        "path": "/v2/tables/tbl-2/members/pt-alice"
+        "path": "/v3/tables/tbl-2/members/pt-bob"
       },
       "expect": {
         "status": 204
       }
     },
     {
-      "name": "removed active player cannot read table",
-      "actor": "alice",
+      "name": "removed member cannot read request",
+      "actor": "bob",
       "request": {
         "method": "GET",
-        "path": "/v2/tables/tbl-2"
+        "path": "/v3/tables/tbl-2/requests/req-membership-1"
       },
       "expect": {
         "status": 403,
@@ -504,172 +589,62 @@
       }
     },
     {
-      "name": "removed active player cannot read game",
-      "actor": "alice",
-      "request": {
-        "method": "GET",
-        "path": "/v2/tables/tbl-2/games/game-4"
-      },
-      "expect": {
-        "status": 403,
-        "schema": "ErrorEnvelope",
-        "body": {
-          "error": {
-            "code": "not_a_member",
-            "message": "Requester is not a member of this table."
-          }
-        }
-      }
-    },
-    {
-      "name": "departure that would violate minimum players is rejected",
-      "actor": "bob",
-      "request": {
-        "method": "DELETE",
-        "path": "/v2/tables/tbl-2/members/pt-bob"
-      },
-      "expect": {
-        "status": 409,
-        "schema": "ErrorEnvelope",
-        "body": {
-          "error": {
-            "code": "conflict",
-            "message": "The member is playing an active game.",
-            "details": {
-              "reason": "active_game_member"
-            }
-          }
-        }
-      }
-    },
-    {
-      "name": "invalid choice is rejected",
+      "name": "host reveals request after recipient removal and response persists",
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-2/games/game-4/actions",
-        "body": {
-          "game_type": "rock_paper_scissors",
-          "action": "choose",
-          "choice": "lizard"
-        }
-      },
-      "expect": {
-        "status": 400,
-        "schema": "ErrorEnvelope",
-        "body": {
-          "error": {
-            "code": "invalid_request",
-            "message": "The request body does not satisfy the schema."
-          }
-        }
-      }
-    },
-    {
-      "name": "missing choice is rejected",
-      "actor": "bob",
-      "request": {
-        "method": "POST",
-        "path": "/v2/tables/tbl-2/games/game-4/actions",
-        "body": {
-          "game_type": "rock_paper_scissors",
-          "action": "choose"
-        }
-      },
-      "expect": {
-        "status": 400,
-        "schema": "ErrorEnvelope",
-        "body": {
-          "error": {
-            "code": "invalid_request",
-            "message": "The request body does not satisfy the schema."
-          }
-        }
-      }
-    },
-    {
-      "name": "missing game_type discriminator is rejected",
-      "actor": "bob",
-      "request": {
-        "method": "POST",
-        "path": "/v2/tables/tbl-2/games/game-4/actions",
-        "body": {
-          "action": "choose",
-          "choice": "rock"
-        }
-      },
-      "expect": {
-        "status": 400,
-        "schema": "ErrorEnvelope",
-        "body": {
-          "error": {
-            "code": "invalid_request",
-            "message": "The request body does not satisfy the schema."
-          }
-        }
-      }
-    },
-    {
-      "name": "host cancels active game",
-      "actor": "host",
-      "request": {
-        "method": "POST",
-        "path": "/v2/tables/tbl-2/games/game-4/cancel"
+        "path": "/v3/tables/tbl-2/requests/req-membership-1/reveal"
       },
       "expect": {
         "status": 200,
-        "schema": "GameView",
+        "schema": "RequestView",
         "body": {
-          "game_id": "game-4",
+          "request_id": "req-membership-1",
           "table_id": "tbl-2",
-          "game_type": "rock_paper_scissors",
-          "status": "cancelled",
+          "title": "Membership snapshot",
+          "content": "Answer before membership changes.",
+          "fields": [
+            {
+              "type": "free_text",
+              "key": "text",
+              "label": "Secret note",
+              "max_length": 200
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "revealed",
           "you": {
             "participant_id": "pt-host",
-            "role": "player"
+            "is_recipient": false,
+            "responded": false
           },
-          "players": [
+          "responses": [
             {
-              "participant_id": "pt-host",
-              "submitted": false,
-              "choice": null
+              "participant_id": "pt-alice",
+              "responded": false,
+              "content": null
             },
             {
               "participant_id": "pt-bob",
-              "submitted": false,
-              "choice": null
+              "responded": true,
+              "content": {
+                "text": "bob persisted answer"
+              }
             }
           ]
         }
       }
     },
     {
-      "name": "second cancellation is rejected",
-      "actor": "host",
-      "request": {
-        "method": "POST",
-        "path": "/v2/tables/tbl-2/games/game-4/cancel"
-      },
-      "expect": {
-        "status": 409,
-        "schema": "ErrorEnvelope",
-        "body": {
-          "error": {
-            "code": "conflict",
-            "message": "The game status does not allow this operation.",
-            "details": {
-              "reason": "game_state_invalid"
-            }
-          }
-        }
-      }
-    },
-    {
       "name": "non-host member cannot close table",
-      "actor": "bob",
+      "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-2/close"
+        "path": "/v3/tables/tbl-2/close"
       },
       "expect": {
         "status": 403,
@@ -683,11 +658,11 @@
       }
     },
     {
-      "name": "member leaves after game cancellation",
-      "actor": "bob",
+      "name": "member alice leaves table",
+      "actor": "alice",
       "request": {
         "method": "DELETE",
-        "path": "/v2/tables/tbl-2/members/pt-bob"
+        "path": "/v3/tables/tbl-2/members/pt-alice"
       },
       "expect": {
         "status": 204
@@ -695,10 +670,10 @@
     },
     {
       "name": "departed member cannot read table",
-      "actor": "bob",
+      "actor": "alice",
       "request": {
         "method": "GET",
-        "path": "/v2/tables/tbl-2"
+        "path": "/v3/tables/tbl-2"
       },
       "expect": {
         "status": 403,
@@ -716,7 +691,7 @@
       "actor": "dave",
       "request": {
         "method": "DELETE",
-        "path": "/v2/tables/tbl-2/members/pt-bob"
+        "path": "/v3/tables/tbl-2/members/pt-alice"
       },
       "expect": {
         "status": 403,
@@ -734,7 +709,7 @@
       "actor": "host",
       "request": {
         "method": "GET",
-        "path": "/v2/tables/tbl-unknown"
+        "path": "/v3/tables/tbl-unknown"
       },
       "expect": {
         "status": 404,
@@ -748,11 +723,11 @@
       }
     },
     {
-      "name": "unknown game is not found",
+      "name": "unknown request is not found",
       "actor": "host",
       "request": {
         "method": "GET",
-        "path": "/v2/tables/tbl-2/games/game-unknown"
+        "path": "/v3/tables/tbl-2/requests/req-unknown"
       },
       "expect": {
         "status": 404,
@@ -760,7 +735,7 @@
         "body": {
           "error": {
             "code": "not_found",
-            "message": "The game was not found."
+            "message": "The request was not found."
           }
         }
       }
@@ -770,7 +745,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-2/close"
+        "path": "/v3/tables/tbl-2/close"
       },
       "expect": {
         "status": 200,
@@ -786,8 +761,7 @@
               "participant_id": "pt-host",
               "role": "host"
             }
-          ],
-          "current_game_id": null
+          ]
         }
       }
     }

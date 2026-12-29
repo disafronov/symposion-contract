@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
-"""Validate the Symposion v2 wire contract and its executable fixtures.
+"""Validate the Symposion v3 wire contract and its executable fixtures.
 
 The validator uses only the Python standard library. It validates fixture
 payloads against the schemas in protocol/openapi.json, checks OpenAPI
-references and endpoint coverage, verifies structural separation of table,
-generic game-session and rock-paper-scissors schemas, checks compatibility with
-unknown error values, and enforces protocol invariants such as automatic
-enrollment of all ordinary table members, host participation cases,
-membership lifecycle during active games, hidden-choice visibility before
-explicit reveal, host-only atomic reveal, host table authority while
-observing, table naming, rename validation, table listing, public identifier
-stability, three or more players, reconnect, repeat play and error coverage.
+references and endpoint coverage, verifies the table and generic
+request/response architecture, checks compatibility with unknown error values,
+and enforces protocol invariants such as explicit recipients, typed fields,
+response locking, visibility filtering, distinct close/reveal/cancel
+semantics, atomic reveal, cancellation without disclosure, no cross-request
+leakage, reconnect, consecutive requests and table closure behavior.
 """
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 import sys
@@ -23,30 +22,38 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 OPENAPI_PATH = ROOT / "protocol" / "openapi.json"
-LIFECYCLE_PATH = ROOT / "fixtures" / "rps_lifecycle.json"
-MEMBERSHIP_PATH = ROOT / "fixtures" / "membership_and_errors.json"
-AUTHORITY_PATH = ROOT / "fixtures" / "rps_host_authority.json"
-NAMING_PATH = ROOT / "fixtures" / "table_naming.json"
-LISTING_PATH = ROOT / "fixtures" / "table_listing.json"
+FIXTURE_PATHS = [
+    ROOT / "fixtures" / "rps_reference_workflow.json",
+    ROOT / "fixtures" / "manual_requests.json",
+    ROOT / "fixtures" / "character_sheet_form.json",
+    ROOT / "fixtures" / "membership_and_errors.json",
+    ROOT / "fixtures" / "table_naming.json",
+    ROOT / "fixtures" / "table_listing.json",
+]
+STALE_LIFECYCLE_FIXTURES = {
+    ROOT / "fixtures" / "rps_lifecycle.json",
+    ROOT / "fixtures" / "rps_host_authority.json",
+}
 
 EXPECTED_OPERATIONS = {
-    ("/v2/protocol", "get"),
-    ("/v2/tables", "get"),
-    ("/v2/tables", "post"),
-    ("/v2/tables/{table_id}", "get"),
-    ("/v2/tables/{table_id}/rename", "post"),
-    ("/v2/tables/{table_id}/invitations", "post"),
-    ("/v2/tables/{table_id}/invitations", "get"),
-    ("/v2/tables/{table_id}/invitations/{invitation_id}", "delete"),
-    ("/v2/invitations/accept", "post"),
-    ("/v2/tables/{table_id}/members/{participant_id}", "delete"),
-    ("/v2/tables/{table_id}/close", "post"),
-    ("/v2/tables/{table_id}/games", "get"),
-    ("/v2/tables/{table_id}/games", "post"),
-    ("/v2/tables/{table_id}/games/{game_id}", "get"),
-    ("/v2/tables/{table_id}/games/{game_id}/actions", "post"),
-    ("/v2/tables/{table_id}/games/{game_id}/reveal", "post"),
-    ("/v2/tables/{table_id}/games/{game_id}/cancel", "post"),
+    ("/v3/protocol", "get"),
+    ("/v3/tables", "get"),
+    ("/v3/tables", "post"),
+    ("/v3/tables/{table_id}", "get"),
+    ("/v3/tables/{table_id}/rename", "post"),
+    ("/v3/tables/{table_id}/invitations", "post"),
+    ("/v3/tables/{table_id}/invitations", "get"),
+    ("/v3/tables/{table_id}/invitations/{invitation_id}", "delete"),
+    ("/v3/invitations/accept", "post"),
+    ("/v3/tables/{table_id}/members/{participant_id}", "delete"),
+    ("/v3/tables/{table_id}/close", "post"),
+    ("/v3/tables/{table_id}/requests", "get"),
+    ("/v3/tables/{table_id}/requests", "post"),
+    ("/v3/tables/{table_id}/requests/{request_id}", "get"),
+    ("/v3/tables/{table_id}/requests/{request_id}/responses", "post"),
+    ("/v3/tables/{table_id}/requests/{request_id}/close", "post"),
+    ("/v3/tables/{table_id}/requests/{request_id}/reveal", "post"),
+    ("/v3/tables/{table_id}/requests/{request_id}/cancel", "post"),
 }
 
 ANNOTATION_KEYWORDS = {"description", "title", "discriminator", "x-known-values"}
@@ -70,10 +77,25 @@ SCHEMA_KEYWORDS = {
     "minLength",
     "maxLength",
     "pattern",
+    "minimum",
+    "maximum",
     "additionalProperties",
 } | ANNOTATION_KEYWORDS
-# Game-type-specific fields that must not be mandatory in generic session/player schemas.
-RPS_SPECIFIC_FIELDS = {"choice", "submitted", "revealed"}
+
+FORBIDDEN_DISCRIMINATORS = {
+    "game_type",
+    "game_id",
+    "profile_id",
+    "profile",
+    "round_id",
+    "session_id",
+    "player_id",
+    "winner",
+    "outcome",
+    "result",
+    "current_game_id",
+}
+FORBIDDEN_SCHEMA_PREFIXES = ("Rps", "Game", "Player", "Profile", "Round", "Session")
 
 
 def load_json(path: Path) -> Any:
@@ -191,6 +213,12 @@ class SchemaValidator:
             elif "else" in schema:
                 errors.extend(self.validate(instance, schema["else"], path))
 
+        if isinstance(instance, (int, float)) and not isinstance(instance, bool):
+            if "minimum" in schema and instance < schema["minimum"]:
+                errors.append(f"{path}: expected value >= {schema['minimum']}")
+            if "maximum" in schema and instance > schema["maximum"]:
+                errors.append(f"{path}: expected value <= {schema['maximum']}")
+
         if isinstance(instance, dict):
             for required_key in schema.get("required", []):
                 if required_key not in instance:
@@ -198,17 +226,13 @@ class SchemaValidator:
             properties = schema.get("properties", {})
             for key, value in instance.items():
                 if key in properties:
-                    errors.extend(
-                        self.validate(value, properties[key], f"{path}.{key}")
-                    )
+                    errors.extend(self.validate(value, properties[key], f"{path}.{key}"))
                 else:
                     additional = schema.get("additionalProperties", True)
                     if additional is False:
                         errors.append(f"{path}: unexpected property {key!r}")
                     elif isinstance(additional, dict):
-                        errors.extend(
-                            self.validate(value, additional, f"{path}.{key}")
-                        )
+                        errors.extend(self.validate(value, additional, f"{path}.{key}"))
 
         if isinstance(instance, list):
             if "minItems" in schema and len(instance) < schema["minItems"]:
@@ -297,10 +321,12 @@ def validate_openapi(document: dict[str, Any]) -> tuple[list[str], dict[str, int
     operation_ids: set[str] = set()
     http_methods = {"get", "post", "delete", "put", "patch"}
     for path, path_item in paths.items():
-        if not path.startswith("/v2/"):
-            errors.append(f"openapi.json: path {path!r} must be under /v2/")
-        if "/players" in path or path.endswith("/start"):
-            errors.append(f"openapi.json: path {path!r} must not define manual join or separate start operations")
+        if not path.startswith("/v3/"):
+            errors.append(f"openapi.json: path {path!r} must be under /v3/")
+        if any(segment in path for segment in ("/games", "/players", "/profiles", "/rps")):
+            errors.append(f"openapi.json: path {path!r} must not define game, player, profile or RPS endpoints")
+        if path.endswith("/start"):
+            errors.append(f"openapi.json: path {path!r} must not define separate start operations")
         if not isinstance(path_item, dict):
             errors.append(f"openapi.json: invalid path item for {path!r}")
             continue
@@ -335,7 +361,7 @@ def validate_openapi(document: dict[str, Any]) -> tuple[list[str], dict[str, int
 
 
 def validate_architecture(document: dict[str, Any], validator: SchemaValidator) -> list[str]:
-    """Verify table, generic session and RPS-specific contract boundaries structurally."""
+    """Verify table and generic request/response contract boundaries structurally."""
     errors: list[str] = []
     schemas = document.get("components", {}).get("schemas", {})
     if not isinstance(schemas, dict):
@@ -348,6 +374,10 @@ def validate_architecture(document: dict[str, Any], validator: SchemaValidator) 
             return None
         return schema
 
+    for name in schemas:
+        if any(name.startswith(prefix) for prefix in FORBIDDEN_SCHEMA_PREFIXES):
+            errors.append(f"openapi.json: schema {name!r} looks game, player, session or profile specific")
+
     table_schemas = [
         "TableMember",
         "TableName",
@@ -359,218 +389,247 @@ def validate_architecture(document: dict[str, Any], validator: SchemaValidator) 
         "InvitationList",
         "AcceptInvitationRequest",
     ]
-    generic_session_schemas = [
-        "GameType",
-        "HostParticipation",
-        "GameTypeInfo",
-        "GameStatus",
-        "GameRole",
+    request_schemas = [
+        "FieldType",
+        "FieldKey",
+        "ChoiceValue",
+        "FieldLabel",
+        "RequestTitle",
+        "RequestContent",
+        "ChoiceOption",
+        "SingleChoiceField",
+        "FreeTextField",
+        "RequestField",
+        "RequestStatus",
+        "ResponseVisibility",
+        "RecipientList",
+        "ResponseContent",
+        "NullableResponseContent",
+        "ResponseEntry",
         "YouView",
-        "PlayerView",
-        "GameSessionView",
-        "GenericGameView",
-        "GameSummary",
-        "GameList",
-        "StartGameRequest",
+        "RequestView",
+        "RequestSummary",
+        "RequestList",
+        "CreateRequestRequest",
+        "SubmitResponseRequest",
     ]
-    game_specific_schemas = [
-        "RpsChoice",
-        "NullableRpsChoice",
-        "RpsPlayerView",
-        "RpsGameView",
-        "RpsActionRequest",
-    ]
-
-    generic_names = table_schemas + generic_session_schemas
-    for name in generic_names:
+    for name in table_schemas + request_schemas:
         schema = require(name)
         if schema is None:
             continue
         refs = collect_refs(schema)
-        if any("/Rps" in ref for ref in refs):
-            errors.append(f"openapi.json: generic schema {name!r} must not reference game-specific schema")
-        if name in table_schemas and any("/Game" in ref or "/Rps" in ref for ref in refs):
-            errors.append(f"openapi.json: table schema {name!r} must not reference game-session or game-specific schemas")
-        leaked = collect_declared_properties(schema) & RPS_SPECIFIC_FIELDS
+        if any(any(token in ref for token in ("/Game", "/Rps", "/Profile", "/Player", "/Round", "/Session")) for ref in refs):
+            errors.append(f"openapi.json: generic schema {name!r} must not reference game-specific schemas")
+        leaked = collect_declared_properties(schema) & FORBIDDEN_DISCRIMINATORS
         if leaked:
             errors.append(
-                f"openapi.json: generic schema {name!r} declares game-specific fields {sorted(leaked)}"
+                f"openapi.json: generic schema {name!r} declares forbidden discriminators {sorted(leaked)}"
             )
+        if name in table_schemas and any("/Request" in ref for ref in refs):
+            errors.append(f"openapi.json: table schema {name!r} must not reference request schemas")
 
-    status_schema = require("GameStatus")
+    view = require("TableView")
+    if view is not None:
+        required = set(view.get("required", []))
+        expected = {"table_id", "name", "public_id", "status", "host_id", "members"}
+        if required != expected:
+            errors.append(f"openapi.json: TableView required fields must be {sorted(expected)}, got {sorted(required)}")
+        if "current_game_id" in collect_declared_properties(view):
+            errors.append("openapi.json: TableView must not expose current_game_id in v3")
+
+    status_schema = require("RequestStatus")
     if status_schema is not None:
-        status_values = set(status_schema.get("enum", []))
-        expected_statuses = {"active", "completed", "cancelled"}
-        if "revealed" in status_values:
-            errors.append("openapi.json: generic GameStatus must not contain RPS-specific revealed status")
-        if "open" in status_values:
-            errors.append("openapi.json: generic GameStatus must not define an open pre-start status")
-        if status_values != expected_statuses:
-            errors.append(
-                f"openapi.json: generic GameStatus must define {sorted(expected_statuses)}, got {sorted(status_values)}"
-            )
+        values = set(status_schema.get("enum", []))
+        expected = {"open", "closed", "revealed", "cancelled"}
+        if values != expected:
+            errors.append(f"openapi.json: RequestStatus must define {sorted(expected)}, got {sorted(values)}")
 
-    participation_schema = require("HostParticipation")
-    if participation_schema is not None:
-        participation_values = set(participation_schema.get("enum", []))
-        expected_participation = {"optional", "required", "prohibited"}
-        if participation_values != expected_participation:
-            errors.append(
-                "openapi.json: HostParticipation must define "
-                f"{sorted(expected_participation)}, got {sorted(participation_values)}"
-            )
+    visibility_schema = require("ResponseVisibility")
+    if visibility_schema is not None:
+        if visibility_schema.get("enum"):
+            errors.append("openapi.json: ResponseVisibility must be open for future modes, not a closed enum")
+        if not visibility_schema.get("pattern"):
+            errors.append("openapi.json: ResponseVisibility must define an identifier pattern")
+        expected = {"hidden_until_reveal", "host_visible"}
+        if set(known_values(visibility_schema)) != expected:
+            errors.append(f"openapi.json: ResponseVisibility known values must be {sorted(expected)}")
 
-    game_type_info = require("GameTypeInfo")
-    if game_type_info is not None:
-        if set(game_type_info.get("required", [])) != {"game_type", "host_participation"}:
-            errors.append("openapi.json: GameTypeInfo must require game_type and host_participation")
-        info_refs = set(collect_refs(game_type_info))
-        if "#/components/schemas/GameType" not in info_refs:
-            errors.append("openapi.json: GameTypeInfo must reference GameType")
-        if "#/components/schemas/HostParticipation" not in info_refs:
-            errors.append("openapi.json: GameTypeInfo must reference HostParticipation")
+    field_type = require("FieldType")
+    if field_type is not None:
+        if field_type.get("enum"):
+            errors.append("openapi.json: FieldType must be open for future field types, not a closed enum")
+        expected = {"single_choice", "free_text"}
+        if set(known_values(field_type)) != expected:
+            errors.append(f"openapi.json: FieldType known values must be {sorted(expected)}")
+
+    request_field = require("RequestField")
+    if request_field is not None:
+        one_of_refs = {branch.get("$ref") for branch in request_field.get("oneOf", []) if isinstance(branch, dict)}
+        if "#/components/schemas/SingleChoiceField" not in one_of_refs:
+            errors.append("openapi.json: RequestField oneOf must include SingleChoiceField")
+        if "#/components/schemas/FreeTextField" not in one_of_refs:
+            errors.append("openapi.json: RequestField oneOf must include FreeTextField")
+        mapping = request_field.get("discriminator", {}).get("mapping", {})
+        if request_field.get("discriminator", {}).get("propertyName") != "type":
+            errors.append("openapi.json: RequestField discriminator must use propertyName type")
+        if mapping.get("single_choice") != "#/components/schemas/SingleChoiceField":
+            errors.append("openapi.json: RequestField discriminator must map single_choice")
+        if mapping.get("free_text") != "#/components/schemas/FreeTextField":
+            errors.append("openapi.json: RequestField discriminator must map free_text")
+
+    single_choice = require("SingleChoiceField")
+    if single_choice is not None:
+        if set(single_choice.get("required", [])) != {"type", "key", "label", "options"}:
+            errors.append("openapi.json: SingleChoiceField must require type, key, label and options")
+        if single_choice.get("properties", {}).get("type", {}).get("const") != "single_choice":
+            errors.append("openapi.json: SingleChoiceField type must be const single_choice")
+        options = single_choice.get("properties", {}).get("options", {})
+        if options.get("minItems", 0) < 2:
+            errors.append("openapi.json: SingleChoiceField must require at least two options")
+
+    free_text = require("FreeTextField")
+    if free_text is not None:
+        if set(free_text.get("required", [])) != {"type", "key", "label", "max_length"}:
+            errors.append("openapi.json: FreeTextField must require type, key, label and max_length")
+        if free_text.get("properties", {}).get("type", {}).get("const") != "free_text":
+            errors.append("openapi.json: FreeTextField type must be const free_text")
+        max_length = free_text.get("properties", {}).get("max_length", {})
+        if max_length.get("type") != "integer" or max_length.get("minimum", 0) < 1:
+            errors.append("openapi.json: FreeTextField max_length must be a positive integer")
+
+    request_view = require("RequestView")
+    if request_view is not None:
+        required = set(request_view.get("required", []))
+        expected = {
+            "request_id",
+            "table_id",
+            "title",
+            "content",
+            "fields",
+            "recipients",
+            "response_visibility",
+            "status",
+            "you",
+            "responses",
+        }
+        if required != expected:
+            errors.append(f"openapi.json: RequestView required fields must be {sorted(expected)}, got {sorted(required)}")
+        refs = set(collect_refs(request_view))
+        for expected_ref in (
+            "#/components/schemas/RequestField",
+            "#/components/schemas/RecipientList",
+            "#/components/schemas/ResponseVisibility",
+            "#/components/schemas/RequestStatus",
+            "#/components/schemas/YouView",
+            "#/components/schemas/ResponseEntry",
+        ):
+            if expected_ref not in refs:
+                errors.append(f"openapi.json: RequestView must reference {expected_ref}")
+
+    response_entry = require("ResponseEntry")
+    if response_entry is not None:
+        if set(response_entry.get("required", [])) != {"participant_id", "responded", "content"}:
+            errors.append("openapi.json: ResponseEntry must require participant_id, responded and content")
+        if "#/components/schemas/NullableResponseContent" not in set(collect_refs(response_entry)):
+            errors.append("openapi.json: ResponseEntry content must reference NullableResponseContent")
 
     protocol_info = require("ProtocolInfo")
     if protocol_info is not None:
-        game_types_property = protocol_info.get("properties", {}).get("game_types", {})
-        if game_types_property.get("items", {}).get("$ref") != "#/components/schemas/GameTypeInfo":
-            errors.append("openapi.json: ProtocolInfo game_types must list GameTypeInfo entries")
-        if protocol_info.get("properties", {}).get("wire_version", {}).get("const") != 2:
-            errors.append("openapi.json: ProtocolInfo wire_version must be 2")
+        if protocol_info.get("properties", {}).get("wire_version", {}).get("const") != 3:
+            errors.append("openapi.json: ProtocolInfo wire_version must be 3")
+        required = set(protocol_info.get("required", []))
+        if required != {"wire_version", "contract_version", "field_types", "response_visibilities"}:
+            errors.append("openapi.json: ProtocolInfo must require wire_version, contract_version, field_types and response_visibilities")
 
-    start_request = require("StartGameRequest")
-    if start_request is not None:
-        if set(start_request.get("required", [])) != {"game_type", "host_participates"}:
-            errors.append("openapi.json: StartGameRequest must require game_type and host_participates")
-        properties = start_request.get("properties", {})
-        if properties.get("host_participates", {}).get("type") != "boolean":
-            errors.append("openapi.json: StartGameRequest host_participates must be a boolean")
-        if properties.get("game_type", {}).get("$ref") != "#/components/schemas/GameType":
-            errors.append("openapi.json: StartGameRequest must reference GameType")
+    expected_error_codes = {
+        "invalid_request",
+        "unauthenticated",
+        "not_a_member",
+        "not_host",
+        "not_a_recipient",
+        "not_found",
+        "conflict",
+    }
+    expected_conflict_reasons = {
+        "table_closed",
+        "request_state_invalid",
+        "response_locked",
+        "host_must_close",
+    }
+    error_code = require("ErrorCode")
+    if error_code is not None and set(known_values(error_code)) != expected_error_codes:
+        errors.append(
+            f"openapi.json: ErrorCode known values must be {sorted(expected_error_codes)}, "
+            f"got {sorted(known_values(error_code))}"
+        )
+    conflict_reason = require("ConflictReason")
+    if conflict_reason is not None and set(known_values(conflict_reason)) != expected_conflict_reasons:
+        errors.append(
+            f"openapi.json: ConflictReason known values must be {sorted(expected_conflict_reasons)}, "
+            f"got {sorted(known_values(conflict_reason))}"
+        )
 
-    player_schema = require("PlayerView")
-    if player_schema is not None:
-        if set(player_schema.get("properties", {})) != {"participant_id"}:
-            errors.append("openapi.json: generic PlayerView must only define participant_id")
-        if player_schema.get("required") != ["participant_id"]:
-            errors.append("openapi.json: generic PlayerView must require only participant_id")
-
-    # Table operations must not depend on game-specific response schemas.
     paths = document.get("paths", {})
     table_operation_paths = [
-        ("/v2/tables", "get"),
-        ("/v2/tables", "post"),
-        ("/v2/tables/{table_id}", "get"),
-        ("/v2/tables/{table_id}/rename", "post"),
-        ("/v2/tables/{table_id}/invitations", "post"),
-        ("/v2/tables/{table_id}/invitations", "get"),
-        ("/v2/tables/{table_id}/invitations/{invitation_id}", "delete"),
-        ("/v2/invitations/accept", "post"),
-        ("/v2/tables/{table_id}/members/{participant_id}", "delete"),
-        ("/v2/tables/{table_id}/close", "post"),
+        ("/v3/tables", "get"),
+        ("/v3/tables", "post"),
+        ("/v3/tables/{table_id}", "get"),
+        ("/v3/tables/{table_id}/rename", "post"),
+        ("/v3/tables/{table_id}/invitations", "post"),
+        ("/v3/tables/{table_id}/invitations", "get"),
+        ("/v3/tables/{table_id}/invitations/{invitation_id}", "delete"),
+        ("/v3/invitations/accept", "post"),
+        ("/v3/tables/{table_id}/members/{participant_id}", "delete"),
+        ("/v3/tables/{table_id}/close", "post"),
     ]
+    request_schema_names = set(request_schemas)
+
+    def referenced_schema_names(value: Any) -> set[str]:
+        names: set[str] = set()
+        for ref in collect_refs(value):
+            if ref.startswith("#/components/schemas/"):
+                names.add(ref.rsplit("/", 1)[-1])
+        return names
+
     for path, method in table_operation_paths:
         operation = paths.get(path, {}).get(method)
         if not isinstance(operation, dict):
             continue
-        refs = collect_refs(operation)
-        if any("/Game" in ref or "/Rps" in ref for ref in refs):
-            errors.append(f"openapi.json: table operation {method.upper()} {path} must not reference game schemas")
+        if referenced_schema_names(operation) & request_schema_names:
+            errors.append(f"openapi.json: table operation {method.upper()} {path} must not reference request schemas")
 
-    game_view = require("GameView")
-    if game_view is not None:
-        discriminator = game_view.get("discriminator", {})
-        if not isinstance(discriminator, dict):
-            discriminator = {}
-        mapping = discriminator.get("mapping", {})
-        if not isinstance(mapping, dict):
-            mapping = {}
-        if discriminator.get("propertyName") != "game_type":
-            errors.append("openapi.json: GameView discriminator must use propertyName game_type")
-        if mapping.get("rock_paper_scissors") != "#/components/schemas/RpsGameView":
-            errors.append("openapi.json: GameView discriminator must map rock_paper_scissors to RpsGameView")
-        one_of_refs = {
-            branch.get("$ref")
-            for branch in game_view.get("oneOf", [])
-            if isinstance(branch, dict)
-        }
-        if "#/components/schemas/RpsGameView" not in one_of_refs:
-            errors.append("openapi.json: GameView oneOf must include RpsGameView")
-        if "#/components/schemas/GenericGameView" not in one_of_refs:
-            errors.append("openapi.json: GameView oneOf must include generic fallback view")
+    request_operations = [
+        ("/v3/tables/{table_id}/requests", "post", "CreateRequestRequest"),
+        ("/v3/tables/{table_id}/requests", "get", "RequestList"),
+        ("/v3/tables/{table_id}/requests/{request_id}", "get", "RequestView"),
+        ("/v3/tables/{table_id}/requests/{request_id}/responses", "post", "SubmitResponseRequest"),
+        ("/v3/tables/{table_id}/requests/{request_id}/close", "post", None),
+        ("/v3/tables/{table_id}/requests/{request_id}/reveal", "post", None),
+        ("/v3/tables/{table_id}/requests/{request_id}/cancel", "post", None),
+    ]
+    for path, method, schema_name in request_operations:
+        operation = paths.get(path, {}).get(method)
+        if not isinstance(operation, dict):
+            continue
+        refs = referenced_schema_names(operation)
+        if schema_name is not None and schema_name not in refs:
+            errors.append(f"openapi.json: {method.upper()} {path} must use {schema_name}")
+        if path.endswith("/requests") and method == "post":
+            if "RequestView" not in refs:
+                errors.append(f"openapi.json: {method.upper()} {path} must reference RequestView")
+        elif not (path.endswith("/requests") and method == "get"):
+            if "RequestView" not in refs:
+                errors.append(f"openapi.json: request operation {method.upper()} {path} must reference RequestView")
 
-    rps_view = require("RpsGameView")
-    if rps_view is not None:
-        refs = collect_refs(rps_view)
-        if "#/components/schemas/GameSessionView" not in refs:
-            errors.append("openapi.json: RpsGameView must extend GameSessionView")
-        if "#/components/schemas/RpsPlayerView" not in refs:
-            errors.append("openapi.json: RpsGameView must reference RpsPlayerView")
-
-    rps_player = require("RpsPlayerView")
-    if rps_player is not None:
-        refs = collect_refs(rps_player)
-        if "#/components/schemas/PlayerView" not in refs:
-            errors.append("openapi.json: RpsPlayerView must extend generic PlayerView")
-        if not (collect_declared_properties(rps_player) >= {"submitted", "choice"}):
-            errors.append("openapi.json: RpsPlayerView must declare submitted and choice")
-
-    rps_action = require("RpsActionRequest")
-    if rps_action is not None:
-        properties = rps_action.get("properties", {})
-        if not isinstance(properties, dict) or properties.get("game_type", {}).get("const") != "rock_paper_scissors":
-            errors.append("openapi.json: RpsActionRequest must use game_type const discriminator")
-        if set(rps_action.get("required", [])) != {"game_type", "action", "choice"}:
-            errors.append("openapi.json: RpsActionRequest must require game_type, action and choice")
-
-    action_request = require("GameActionRequest")
-    if action_request is not None:
-        mapping = action_request.get("discriminator", {}).get("mapping", {})
-        if mapping.get("rock_paper_scissors") != "#/components/schemas/RpsActionRequest":
-            errors.append("openapi.json: GameActionRequest discriminator must map rock_paper_scissors")
-
-    reveal_operation = paths.get("/v2/tables/{table_id}/games/{game_id}/reveal", {}).get("post")
-    if isinstance(reveal_operation, dict):
-        if "rps" not in reveal_operation.get("tags", []):
-            errors.append("openapi.json: reveal operation must be tagged as RPS-specific")
-        if "#/components/schemas/RpsGameView" not in collect_refs(reveal_operation):
-            errors.append("openapi.json: reveal operation must respond with RpsGameView")
-    actions_operation = paths.get("/v2/tables/{table_id}/games/{game_id}/actions", {}).get("post")
-    if isinstance(actions_operation, dict):
-        if "#/components/schemas/GameActionRequest" not in collect_refs(actions_operation):
-            errors.append("openapi.json: actions operation must use discriminated GameActionRequest")
-    start_operation = paths.get("/v2/tables/{table_id}/games", {}).get("post")
-    if isinstance(start_operation, dict):
-        if "#/components/schemas/StartGameRequest" not in collect_refs(start_operation):
-            errors.append("openapi.json: start operation must use StartGameRequest")
-        start_description = start_operation.get("description", "")
-        if "host_participates" not in start_description:
-            errors.append("openapi.json: start operation must describe explicit host participation")
-
-    # Adding a future game type must not require RPS fields in generic session/player payloads.
-    future_view = {
-        "game_id": "game-future",
-        "table_id": "tbl-future",
-        "game_type": "future_game_type",
-        "status": "active",
-        "you": {"participant_id": "pt-future", "role": "observer"},
-        "players": [{"participant_id": "pt-future"}],
-    }
-    if game_view is not None:
-        future_errors = validator.validate(future_view, game_view, "$future_game")
-        for item in future_errors:
-            errors.append(f"openapi.json: future game view must validate with generic fields only: {item}")
-
-    for name in game_specific_schemas:
-        require(name)
+    # Version 3 must not contain any leftover v2 game or RPS schema.
     for name, schema in schemas.items():
         if not isinstance(schema, dict):
             continue
-        leaked = collect_declared_properties(schema) & RPS_SPECIFIC_FIELDS
-        if leaked and not name.startswith("Rps"):
-            errors.append(
-                f"openapi.json: non-RPS schema {name!r} declares RPS-specific fields {sorted(leaked)}"
-            )
+        if any(token in name for token in ("Game", "Rps", "PlayerView")):
+            errors.append(f"openapi.json: unexpected game-specific schema {name!r}")
+        leaked = collect_declared_properties(schema) & {"game_type", "choice", "submitted", "revealed"}
+        if leaked:
+            errors.append(f"openapi.json: schema {name!r} declares v2 game-specific fields {sorted(leaked)}")
 
     return errors
 
@@ -666,28 +725,65 @@ class Coverage:
         self.error_codes: set[str] = set()
         self.conflict_reasons: set[str] = set()
         self.schemas: set[str] = set()
+        self.reference_profile_seen = False
+        self.manual_fields_seen = False
+        self.min_two_recipients_seen = False
         self.opponent_hidden_seen = False
-        self.observer_hidden_seen = False
-        self.all_submitted_no_reveal_seen = False
-        self.three_plus_players_seen = False
+        self.host_observer_hidden_seen = False
+        self.all_responded_hidden_seen = False
         self.unauthorized_reveal_seen = False
-        self.host_observer_reveal_seen = False
-        self.host_observer_action_rejected_seen = False
-        self.completed_player_seen = False
-        self.completed_observer_seen = False
+        self.nonrecipient_read_rejected_seen = False
+        self.nonrecipient_response_rejected_seen = False
+        self.host_recipient_response_seen = False
+        self.host_nonrecipient_response_rejected_seen = False
+        self.host_nonrecipient_reveal_seen = False
+        self.idempotent_retry_seen = False
+        self.response_locked_seen = False
+        self.close_separate_from_reveal_seen = False
+        self.late_retry_rejected_seen = False
+        self.cancellation_without_disclosure_seen = False
+        self.table_closure_cancels_request_seen = False
+        self.consecutive_request_seen = False
+        self.cross_request_isolation_seen = False
         self.reconnect_seen = False
-        self.repeat_play_seen = False
+        self.host_visible_seen = False
+        self.structured_fields_seen = False
+        self.host_visible_retrieval_seen = False
+        self.nonhost_host_visible_hidden_seen = False
         self.table_renamed_seen = False
         self.table_listing_seen = False
         self.table_listing_empty_seen = False
-        self.automatic_enrollment_seen = False
-        self.host_player_start_seen = False
-        self.host_observer_start_seen = False
-        self.host_capability_exposed_seen = False
-        self.late_arrival_rejected_seen = False
-        self.active_departure_allowed_seen = False
-        self.active_departure_rejected_seen = False
-        self.pre_launch_membership_change_seen = False
+        self.request_list_seen = False
+        self.request_list_empty_seen = False
+
+
+def validate_response_content(fields: list[dict[str, Any]], content: Any) -> list[str]:
+    """Validate a submitted response object against the tracked request fields."""
+    errors: list[str] = []
+    if not isinstance(content, dict):
+        return ["response content must be an object"]
+    expected_keys = {field.get("key") for field in fields}
+    actual_keys = set(content)
+    if actual_keys != expected_keys:
+        errors.append(
+            f"response content keys {sorted(actual_keys)} do not match declared fields {sorted(str(k) for k in expected_keys)}"
+        )
+        return errors
+    for field in fields:
+        key = field.get("key")
+        value = content.get(key)
+        field_type = field.get("type")
+        if field_type == "single_choice":
+            options = {option.get("value") for option in field.get("options", [])}
+            if not isinstance(value, str) or value not in options:
+                errors.append(f"field {key!r} value {value!r} is not a declared single-choice option")
+        elif field_type == "free_text":
+            max_length = field.get("max_length")
+            if not isinstance(value, str) or len(value) < 1 or (isinstance(max_length, int) and len(value) > max_length):
+                errors.append(f"field {key!r} value is not a valid free-text string")
+        else:
+            errors.append(f"field {key!r} has unsupported field type {field_type!r}")
+    return errors
 
 
 def validate_scenario(
@@ -733,19 +829,24 @@ def validate_scenario(
 
     components = openapi.get("components", {}).get("schemas", {})
     request_signatures: dict[tuple[str | None, str, str], list[Any]] = {}
-    host_ids: set[str] = set()
-    game_creations: list[tuple[int, str, str]] = []
-    revealed_first_step: dict[str, int] = {}
-    revealed_views: dict[str, list[tuple[int, dict[str, Any]]]] = {}
     table_public_ids: dict[str, str] = {}
     table_members: dict[str, list[tuple[str, str]]] = {}
-    table_started: set[str] = set()
-    active_games: dict[str, str] = {}
-    game_status: dict[str, str] = {}
-    game_players: dict[str, list[str]] = {}
+    table_hosts: dict[str, str] = {}
+    closed_tables: set[str] = set()
+    table_request_ids: dict[str, list[str]] = {}
+    requests: dict[str, dict[str, Any]] = {}
+
+    def table_host(table_id: str) -> str | None:
+        host = table_hosts.get(table_id)
+        if host is not None:
+            return host
+        for pid, role in table_members.get(table_id, []):
+            if role == "host":
+                return pid
+        return None
 
     def update_table_membership(value: Any) -> None:
-        """Track current table membership from table views and lists."""
+        """Track current table membership and host identity from table views and lists."""
         if isinstance(value, dict):
             if (
                 isinstance(value.get("table_id"), str)
@@ -753,6 +854,8 @@ def validate_scenario(
                 and isinstance(value.get("public_id"), str)
                 and isinstance(value.get("members"), list)
             ):
+                table_id = value["table_id"]
+                table_hosts[table_id] = value["host_id"]
                 members: list[tuple[str, str]] = []
                 for member in value["members"]:
                     if (
@@ -761,7 +864,9 @@ def validate_scenario(
                         and isinstance(member.get("role"), str)
                     ):
                         members.append((member["participant_id"], member["role"]))
-                table_members[value["table_id"]] = members
+                table_members[table_id] = members
+                if value.get("status") == "closed":
+                    closed_tables.add(table_id)
             for item in value.values():
                 update_table_membership(item)
         elif isinstance(value, list):
@@ -786,6 +891,145 @@ def validate_scenario(
             for item in value:
                 collect_table_public_ids(item)
 
+    def check_request_view(
+        step_name: str,
+        body: Any,
+        actor_id: str | None,
+        method: str,
+        req_path: str,
+    ) -> None:
+        """Check recipient-specific RequestView semantics and visibility filtering."""
+        if not isinstance(body, dict):
+            return
+        request_id = body.get("request_id")
+        record = requests.get(request_id) if isinstance(request_id, str) else None
+        if record is None:
+            fail(f"{step_name}: RequestView for unknown tracked request {request_id!r}")
+            return
+        if actor_id is None:
+            fail(f"{step_name}: RequestView response requires an actor")
+            return
+        forbidden = set(body) & FORBIDDEN_DISCRIMINATORS
+        if forbidden:
+            fail(f"{step_name}: RequestView must not contain forbidden discriminator fields {sorted(forbidden)}")
+        if body.get("table_id") != record["table_id"]:
+            fail(f"{step_name}: RequestView table_id does not match tracked request")
+        if body.get("recipients") != record["recipients"]:
+            fail(
+                f"{step_name}: RequestView recipients {body.get('recipients')!r} "
+                f"do not match created recipients {record['recipients']!r}"
+            )
+        if body.get("fields") != record["fields"]:
+            fail(f"{step_name}: RequestView fields do not match the created request fields")
+        if body.get("response_visibility") != record["visibility"]:
+            fail(f"{step_name}: RequestView response_visibility does not match the created request")
+        if body.get("status") != record["status"]:
+            fail(
+                f"{step_name}: RequestView status {body.get('status')!r} does not match "
+                f"tracked request status {record['status']!r}"
+            )
+        if "result" in body or "winner" in body or "outcome" in body:
+            fail(f"{step_name}: RequestView must not contain a computed winner or outcome")
+
+        recipients = record["recipients"]
+        submitted = record["submitted"]
+        visibility = record["visibility"]
+        status = record["status"]
+        viewer_is_host = actor_id == record.get("host_id")
+        you = body.get("you")
+        if not isinstance(you, dict):
+            fail(f"{step_name}: RequestView missing you object")
+            return
+        if you.get("participant_id") != actor_id:
+            fail(f"{step_name}: you.participant_id does not match actor")
+        expected_is_recipient = actor_id in recipients
+        expected_responded = actor_id in submitted
+        if you.get("is_recipient") != expected_is_recipient:
+            fail(f"{step_name}: you.is_recipient must be {expected_is_recipient}")
+        if you.get("responded") != expected_responded:
+            fail(f"{step_name}: you.responded must be {expected_responded}")
+
+        responses = body.get("responses")
+        if not isinstance(responses, list) or len(responses) != len(recipients):
+            fail(f"{step_name}: responses must align with recipients")
+            return
+
+        for index, pid in enumerate(recipients):
+            entry = responses[index]
+            if not isinstance(entry, dict):
+                fail(f"{step_name}: response entry {index} must be an object")
+                continue
+            if entry.get("participant_id") != pid:
+                fail(f"{step_name}: response entry {index} participant_id must be {pid!r}")
+            responded = pid in submitted
+            if entry.get("responded") is not responded:
+                fail(f"{step_name}: response entry {pid!r} responded must be {responded}")
+            if not responded:
+                expected_content = None
+            elif visibility == "hidden_until_reveal":
+                if status == "revealed":
+                    expected_content = submitted[pid]
+                else:
+                    expected_content = submitted[pid] if pid == actor_id else None
+            elif visibility == "host_visible":
+                if status == "revealed":
+                    expected_content = submitted[pid]
+                else:
+                    expected_content = submitted[pid] if (viewer_is_host or pid == actor_id) else None
+            else:
+                fail(f"{step_name}: unsupported visibility {visibility!r}")
+                continue
+            actual_content = entry.get("content")
+            if actual_content != expected_content:
+                fail(
+                    f"{step_name}: response content visibility mismatch for {pid!r}: "
+                    f"expected {expected_content!r}, got {actual_content!r}"
+                )
+
+            if visibility == "hidden_until_reveal" and status in {"open", "closed"}:
+                if pid != actor_id and responded and actual_content is not None:
+                    fail(f"{step_name}: hidden response for {pid!r} leaked to {actor_id}")
+                if pid != actor_id and responded and actual_content is None:
+                    coverage.opponent_hidden_seen = True
+                    if viewer_is_host and not expected_is_recipient:
+                        coverage.host_observer_hidden_seen = True
+            if visibility == "host_visible" and status != "revealed":
+                if viewer_is_host and pid != actor_id and responded and actual_content is not None:
+                    coverage.host_visible_seen = True
+                    coverage.host_visible_retrieval_seen = True
+                if not viewer_is_host and pid != actor_id and responded and actual_content is None:
+                    coverage.nonhost_host_visible_hidden_seen = True
+
+        if visibility == "hidden_until_reveal" and status == "open":
+            if len(recipients) >= 2 and all(pid in submitted for pid in recipients):
+                if any(entry.get("content") is None for entry in responses if entry.get("participant_id") != actor_id):
+                    coverage.all_responded_hidden_seen = True
+
+        if (
+            visibility == "hidden_until_reveal"
+            and actor_id not in recipients
+            and viewer_is_host
+            and status in {"open", "closed"}
+            and any(pid in submitted for pid in recipients)
+            and all(entry.get("content") is None for entry in responses)
+        ):
+            coverage.host_observer_hidden_seen = True
+
+        if body.get("response_visibility") == "host_visible":
+            coverage.host_visible_seen = True
+
+        if record["table_id"] in table_request_ids and len(table_request_ids[record["table_id"]]) >= 2:
+            if any(entry.get("content") is not None for entry in responses if isinstance(entry, dict)):
+                coverage.cross_request_isolation_seen = True
+
+        if method == "GET":
+            signature = (actor_id, method, req_path)
+            previous = request_signatures.setdefault(signature, [])
+            for previous_body in previous:
+                if previous_body == body:
+                    coverage.reconnect_seen = True
+            previous.append(copy.deepcopy(body))
+
     for index, step in enumerate(steps):
         step_name = f"step {index + 1}"
         if not isinstance(step, dict):
@@ -794,13 +1038,14 @@ def validate_scenario(
         name = step.get("name")
         if not isinstance(name, str) or not name:
             fail(f"{step_name} missing name")
-            step_name = f"step {index + 1}"
         else:
-            step_name = f"step {index + 1} ({name})"
+            step_name = f"{step_name} ({name})"
 
         actor = step.get("actor")
         if actor is not None and actor not in actor_ids:
             fail(f"{step_name}: unknown actor {actor!r}")
+        actor_id = actor_ids.get(actor) if isinstance(actor, str) else None
+
         request = step.get("request")
         expect = step.get("expect")
         if not isinstance(request, dict) or not isinstance(expect, dict):
@@ -812,22 +1057,10 @@ def validate_scenario(
             fail(f"{step_name}: unsupported method {method!r}")
             continue
         method = method.upper()
-        if not isinstance(req_path, str) or not req_path.startswith("/v2/"):
-            fail(f"{step_name}: path must start with /v2/")
+        if not isinstance(req_path, str) or not req_path.startswith("/v3/"):
+            fail(f"{step_name}: path must start with /v3/")
             continue
         path_parts = req_path.strip("/").split("/")
-        pre_active_game_id: str | None = None
-        pre_active_table_id: str | None = None
-        if (
-            method == "DELETE"
-            and len(path_parts) == 5
-            and path_parts[1] == "tables"
-            and path_parts[3] == "members"
-        ):
-            pre_active_table_id = path_parts[2]
-            candidate_game_id = active_games.get(pre_active_table_id)
-            if candidate_game_id is not None and game_status.get(candidate_game_id) == "active":
-                pre_active_game_id = candidate_game_id
 
         if "body_schema" in request:
             schema_name = request["body_schema"]
@@ -849,6 +1082,7 @@ def validate_scenario(
             fail(f"{step_name}: expect.status must be an HTTP status integer")
             continue
 
+        response_body = expect.get("body")
         if "schema" in expect:
             schema_name = expect["schema"]
             if schema_name not in components:
@@ -858,124 +1092,41 @@ def validate_scenario(
             if "body" not in expect:
                 fail(f"{step_name}: expect.body is required with expect.schema")
                 continue
-            body = expect["body"]
             errors.extend(
                 f"{label}: {step_name}: response: {item}"
                 for item in validator.validate(
-                    body, components[schema_name], "$response"
+                    response_body, components[schema_name], "$response"
                 )
             )
             if status >= 400:
                 if schema_name != "ErrorEnvelope":
                     fail(f"{step_name}: error response must use ErrorEnvelope")
-                code, reason = error_code_and_reason(body)
+                code, reason = error_code_and_reason(response_body)
                 if code:
                     coverage.error_codes.add(code)
                 if reason:
                     coverage.conflict_reasons.add(reason)
-        else:
-            if "body" in expect:
-                fail(f"{step_name}: expect.body requires expect.schema")
+        elif "body" in expect:
+            fail(f"{step_name}: expect.body requires expect.schema")
 
-        actor_id = actor_ids.get(actor) if isinstance(actor, str) else None
-        response_body = expect.get("body")
         collect_table_public_ids(response_body)
         update_table_membership(response_body)
-        if isinstance(response_body, dict) and isinstance(response_body.get("host_id"), str):
-            host_ids.add(response_body["host_id"])
 
-        if method == "GET" and req_path == "/v2/protocol" and status == 200:
-            if isinstance(response_body, dict) and isinstance(response_body.get("game_types"), list):
-                for entry in response_body["game_types"]:
-                    if (
-                        isinstance(entry, dict)
-                        and entry.get("game_type") == "rock_paper_scissors"
-                        and entry.get("host_participation") in {"optional", "required", "prohibited"}
-                    ):
-                        coverage.host_capability_exposed_seen = True
-
-        if method == "POST" and len(path_parts) == 4 and path_parts[1] == "tables" and path_parts[3] == "games" and status == 201:
-            table_id = path_parts[2]
-            request_body = request.get("body")
-            players = response_body.get("players", []) if isinstance(response_body, dict) else []
-            actual_player_ids = [
-                player.get("participant_id") for player in players if isinstance(player, dict)
-            ] if isinstance(players, list) else []
-            if not isinstance(response_body, dict) or response_body.get("status") != "active":
-                fail(f"{step_name}: successful game start must return an active game view")
-            if not isinstance(request_body, dict) or not isinstance(request_body.get("host_participates"), bool):
-                fail(f"{step_name}: game start request must explicitly state boolean host_participates")
-            elif table_id not in table_members:
-                fail(f"{step_name}: game start requires tracked table membership for {table_id!r}")
-            else:
-                members = table_members[table_id]
-                hosts = [pid for pid, role in members if role == "host"]
-                ordinary = [pid for pid, role in members if role == "member"]
-                if len(hosts) != 1:
-                    fail(f"{step_name}: table {table_id!r} must have exactly one host")
-                else:
-                    host_id = hosts[0]
-                    host_participates = request_body["host_participates"]
-                    expected_players = (
-                        ([host_id] if host_participates else []) + ordinary
-                    )
-                    if actual_player_ids != expected_players:
-                        fail(
-                            f"{step_name}: game start must enroll host only when participating "
-                            f"and all ordinary members automatically; expected {expected_players}, "
-                            f"got {actual_player_ids}"
-                        )
-                    else:
-                        if ordinary:
-                            coverage.automatic_enrollment_seen = True
-                        if actor_id == host_id:
-                            expected_role = "player" if host_participates else "observer"
-                            you = response_body.get("you", {})
-                            if you.get("role") != expected_role:
-                                fail(f"{step_name}: host role must be {expected_role}")
-                            elif host_participates:
-                                coverage.host_player_start_seen = True
-                            else:
-                                coverage.host_observer_start_seen = True
-            if isinstance(response_body, dict) and isinstance(response_body.get("game_id"), str):
-                active_games[table_id] = response_body["game_id"]
-                table_started.add(table_id)
-
-        if method == "DELETE" and len(path_parts) == 5 and path_parts[1] == "tables" and path_parts[3] == "members":
+        if (
+            method == "DELETE"
+            and len(path_parts) == 5
+            and path_parts[1] == "tables"
+            and path_parts[3] == "members"
+            and status == 204
+        ):
             table_id = path_parts[2]
             target_id = path_parts[4]
-            if status == 204:
-                if table_id in table_members:
-                    table_members[table_id] = [
-                        member for member in table_members[table_id] if member[0] != target_id
-                    ]
-                if pre_active_game_id is not None:
-                    coverage.active_departure_allowed_seen = True
-                    if pre_active_game_id in game_players:
-                        game_players[pre_active_game_id] = [
-                            pid for pid in game_players[pre_active_game_id] if pid != target_id
-                        ]
-                elif table_id not in table_started:
-                    coverage.pre_launch_membership_change_seen = True
-            elif status == 409 and pre_active_game_id is not None:
-                code, reason = error_code_and_reason(response_body)
-                if code == "conflict" and reason == "active_game_member":
-                    coverage.active_departure_rejected_seen = True
+            if table_id in table_members:
+                table_members[table_id] = [
+                    member for member in table_members[table_id] if member[0] != target_id
+                ]
 
-        if method == "POST" and req_path == "/v2/invitations/accept":
-            if status == 200 and isinstance(response_body, dict) and isinstance(response_body.get("table_id"), str):
-                if response_body["table_id"] not in table_started:
-                    coverage.pre_launch_membership_change_seen = True
-            elif status == 409:
-                code, reason = error_code_and_reason(response_body)
-                if code == "conflict" and reason == "game_in_progress" and any(
-                    game_status.get(gid) == "active" for gid in active_games.values()
-                ):
-                    coverage.late_arrival_rejected_seen = True
-
-        if method == "POST" and req_path.endswith("/close") and status == 200 and len(path_parts) >= 3:
-            active_games.pop(path_parts[2], None)
-
+        # Table rename and listing coverage.
         if method == "POST" and req_path.endswith("/rename") and status == 200:
             coverage.table_renamed_seen = True
             request_body = request.get("body")
@@ -983,157 +1134,276 @@ def validate_scenario(
                 if response_body.get("name") != request_body.get("name"):
                     fail(f"{step_name}: rename response name must match the requested name")
 
-        if method == "GET" and req_path == "/v2/tables" and status == 200:
+        if method == "GET" and req_path == "/v3/tables" and status == 200:
             coverage.table_listing_seen = True
             if isinstance(response_body, dict) and response_body.get("tables") == []:
                 coverage.table_listing_empty_seen = True
 
-        if method == "POST" and req_path.endswith("/reveal") and status == 403:
-            coverage.unauthorized_reveal_seen = True
-
+        # Request creation.
         if (
             method == "POST"
-            and req_path.endswith("/actions")
-            and status == 403
-            and actor_id in host_ids
-            and isinstance(expect.get("body"), dict)
+            and len(path_parts) == 4
+            and path_parts[1] == "tables"
+            and path_parts[3] == "requests"
+            and status == 201
         ):
-            code, _ = error_code_and_reason(expect["body"])
-            if code == "not_a_player":
-                coverage.host_observer_action_rejected_seen = True
-
-        if "schema" in expect and expect["schema"] == "GameView":
-            body = expect["body"]
-            actor_id = actor_ids.get(actor) if isinstance(actor, str) else None
-            if actor_id is None:
-                fail(f"{step_name}: GameView response requires an actor")
+            table_id = path_parts[2]
+            request_body = request.get("body")
+            if not isinstance(response_body, dict):
+                fail(f"{step_name}: successful request creation must return RequestView")
                 continue
-            you = body.get("you", {})
-            viewer_id = you.get("participant_id")
-            viewer_role = you.get("role")
-            if viewer_id != actor_id:
-                fail(f"{step_name}: you.participant_id does not match actor")
-            if "result" in body:
-                fail(f"{step_name}: GameView must not contain a winner or outcome")
-            view_game_id = body.get("game_id")
-            view_status = body.get("status")
-            players = body.get("players", [])
-            if isinstance(view_game_id, str) and isinstance(view_status, str):
-                game_status[view_game_id] = view_status
-                if view_status in {"completed", "cancelled"}:
-                    for table_id, game_id in list(active_games.items()):
-                        if game_id == view_game_id:
-                            del active_games[table_id]
-            if isinstance(view_game_id, str) and isinstance(players, list):
-                player_ids = [
-                    player.get("participant_id") for player in players if isinstance(player, dict)
-                ]
-                if view_game_id in game_players and game_players[view_game_id] != player_ids:
+            request_id = response_body.get("request_id")
+            if not isinstance(request_id, str) or not request_id:
+                fail(f"{step_name}: created request must have request_id")
+                continue
+            if request_id in requests:
+                fail(f"{step_name}: duplicate request_id {request_id!r}")
+                continue
+            if not isinstance(request_body, dict):
+                fail(f"{step_name}: successful request creation requires request body")
+                continue
+            recipients = request_body.get("recipients")
+            fields = request_body.get("fields")
+            visibility = request_body.get("response_visibility")
+            if not isinstance(recipients, list) or not recipients:
+                fail(f"{step_name}: recipients must be a non-empty array")
+                continue
+            if len(set(recipients)) != len(recipients):
+                fail(f"{step_name}: recipients must be unique")
+                continue
+            if not isinstance(fields, list) or not fields:
+                fail(f"{step_name}: fields must be a non-empty array")
+                continue
+            keys = [field.get("key") for field in fields if isinstance(field, dict)]
+            if len(set(keys)) != len(fields):
+                fail(f"{step_name}: field keys must be unique")
+            if visibility not in {"hidden_until_reveal", "host_visible"}:
+                fail(f"{step_name}: unsupported response visibility {visibility!r}")
+            members = table_members.get(table_id)
+            if members is None:
+                fail(f"{step_name}: request creation requires tracked table membership for {table_id!r}")
+            else:
+                member_ids = [pid for pid, _ in members]
+                if any(pid not in member_ids for pid in recipients):
+                    fail(f"{step_name}: recipients must be current table members")
+                expected_order = [pid for pid in member_ids if pid in recipients]
+                if response_body.get("recipients") != expected_order:
                     fail(
-                        f"{step_name}: game {view_game_id!r} player list changed unexpectedly; "
-                        f"expected {game_players[view_game_id]}, got {player_ids}"
+                        f"{step_name}: recipients must be returned in table membership order; "
+                        f"expected {expected_order}, got {response_body.get('recipients')}"
                     )
-                else:
-                    game_players[view_game_id] = player_ids
-            if len(players) >= 3:
-                coverage.three_plus_players_seen = True
-            if method == "POST" and req_path.endswith("/reveal") and status == 200:
-                if viewer_role == "observer" and actor_id in host_ids:
-                    coverage.host_observer_reveal_seen = True
-
-            if body.get("game_type") == "rock_paper_scissors":
-                if view_status in {"active", "cancelled"}:
-                    for player in players:
-                        owner = player.get("participant_id") == viewer_id
-                        submitted = player.get("submitted")
-                        choice = player.get("choice")
-                        if not isinstance(submitted, bool):
-                            continue
-                        if not submitted and choice is not None:
-                            fail(f"{step_name}: unsubmitted player exposes a choice")
-                        if not owner and choice is not None:
-                            fail(f"{step_name}: hidden choice leaked to {actor}")
-                        if owner and submitted and choice is None:
-                            fail(f"{step_name}: player cannot see own submitted choice")
-                        if owner and not submitted and choice is not None:
-                            fail(f"{step_name}: unsubmitted owner exposes a choice")
-                    if view_status == "active":
-                        if viewer_role == "observer" and all(
-                            player.get("choice") is None for player in players
-                        ) and any(player.get("submitted") for player in players):
-                            coverage.observer_hidden_seen = True
-                        if viewer_role == "player":
-                            for player in players:
-                                if (
-                                    player.get("participant_id") != viewer_id
-                                    and player.get("submitted") is True
-                                    and player.get("choice") is None
-                                ):
-                                    coverage.opponent_hidden_seen = True
-                        if len(players) >= 2 and all(
-                            player.get("submitted") is True for player in players
-                        ):
-                            coverage.all_submitted_no_reveal_seen = True
-                elif view_status == "completed":
-                    for player in players:
-                        if player.get("submitted") is not True:
-                            fail(f"{step_name}: completed game requires all players submitted")
-                        if player.get("choice") is None:
-                            fail(f"{step_name}: completed game must show every submitted choice")
-                    if viewer_role == "player":
-                        coverage.completed_player_seen = True
-                    elif viewer_role == "observer":
-                        coverage.completed_observer_seen = True
-                    revealed_views.setdefault(view_game_id, []).append((index, body))
-                    revealed_first_step.setdefault(view_game_id, index)
-                else:
-                    fail(f"{step_name}: unexpected game status {view_status!r}")
-
-        if "schema" in expect and expect["schema"] == "GameView":
-            reveal_status = expect["body"].get("status")
-            if method == "POST" and req_path.endswith("/reveal") and status == 200:
-                if reveal_status != "completed":
-                    fail(f"{step_name}: successful reveal must return completed status")
-
-        if method == "POST" and req_path.endswith("/games") and status == 201:
-            body = expect.get("body")
-            if isinstance(body, dict):
-                table_id = body.get("table_id")
-                game_id = body.get("game_id")
-                if isinstance(table_id, str) and isinstance(game_id, str):
-                    game_creations.append((index, table_id, game_id))
-
-        if method == "GET":
-            signature = (actor if isinstance(actor, str) else None, method, req_path)
-            previous = request_signatures.setdefault(signature, [])
-            for previous_body in previous:
-                if previous_body == expect.get("body"):
-                    coverage.reconnect_seen = True
-            previous.append(expect.get("body"))
-
-    for game_id, views in revealed_views.items():
-        first = views[0][1]
-        first_choices = {
-            player.get("participant_id"): player.get("choice")
-            for player in first.get("players", [])
-        }
-        for _, view in views[1:]:
-            choices = {
-                player.get("participant_id"): player.get("choice")
-                for player in view.get("players", [])
+            host_id = table_host(table_id)
+            record = {
+                "table_id": table_id,
+                "title": request_body.get("title"),
+                "recipients": list(recipients),
+                "fields": copy.deepcopy(fields),
+                "visibility": visibility,
+                "status": "open",
+                "submitted": {},
+                "host_id": host_id,
+                "closed_before_reveal": False,
             }
-            if choices != first_choices:
-                fail(f"revealed game {game_id!r} has inconsistent choices across recipients")
+            if response_body.get("status") != "open":
+                fail(f"{step_name}: successful request creation must return open status")
+            requests[request_id] = record
+            if table_id in table_request_ids:
+                coverage.consecutive_request_seen = True
+            else:
+                table_request_ids[table_id] = []
+            table_request_ids[table_id].append(request_id)
 
-    for first_index, first_table, first_game in game_creations:
-        for second_index, second_table, second_game in game_creations:
-            if (
-                first_table == second_table
-                and first_game != second_game
-                and first_index < second_index
-                and revealed_first_step.get(first_game, second_index + 1) < second_index
-            ):
-                coverage.repeat_play_seen = True
+            field_types = {field.get("type") for field in fields if isinstance(field, dict)}
+            if field_types >= {"single_choice", "free_text"}:
+                coverage.manual_fields_seen = True
+            if len(fields) >= 3 and field_types >= {"single_choice", "free_text"}:
+                coverage.structured_fields_seen = True
+            if len(recipients) >= 2:
+                coverage.min_two_recipients_seen = True
+            for field in fields:
+                if not isinstance(field, dict) or field.get("type") != "single_choice":
+                    continue
+                option_values = {
+                    option.get("value")
+                    for option in field.get("options", [])
+                    if isinstance(option, dict)
+                }
+                if option_values == {"rock", "paper", "scissors"} and visibility == "hidden_until_reveal" and len(recipients) >= 2:
+                    coverage.reference_profile_seen = True
+
+        # Response submission and request control operations.
+        if len(path_parts) == 6 and path_parts[1] == "tables" and path_parts[3] == "requests":
+            table_id = path_parts[2]
+            request_id = path_parts[4]
+            action = path_parts[5]
+            record = requests.get(request_id)
+
+            if action == "responses" and status == 200:
+                if record is None:
+                    fail(f"{step_name}: response submission for unknown tracked request {request_id!r}")
+                else:
+                    if actor_id not in record["recipients"]:
+                        fail(f"{step_name}: non-recipient submitted a successful response")
+                    if record["status"] != "open":
+                        fail(
+                            f"{step_name}: response submission succeeded while request status is {record['status']!r}"
+                        )
+                    payload = request.get("body")
+                    content = payload.get("content") if isinstance(payload, dict) else None
+                    content_errors = validate_response_content(record["fields"], content)
+                    if content_errors:
+                        fail(f"{step_name}: accepted response violates field constraints: {content_errors[0]}")
+                    assert actor_id is not None
+                    if actor_id in record["submitted"]:
+                        if record["submitted"][actor_id] == content:
+                            coverage.idempotent_retry_seen = True
+                        else:
+                            fail(f"{step_name}: different response content was accepted for an already responded recipient")
+                    else:
+                        record["submitted"][actor_id] = copy.deepcopy(content)
+                        if actor_id == record.get("host_id"):
+                            coverage.host_recipient_response_seen = True
+
+            elif action == "responses" and status == 403:
+                code, _ = error_code_and_reason(response_body)
+                if code == "not_a_recipient":
+                    coverage.nonrecipient_response_rejected_seen = True
+                    if record is not None and actor_id == record.get("host_id") and actor_id not in record["recipients"]:
+                        coverage.host_nonrecipient_response_rejected_seen = True
+
+            elif action == "responses" and status == 409:
+                code, reason = error_code_and_reason(response_body)
+                if code == "conflict" and reason == "response_locked":
+                    coverage.response_locked_seen = True
+                if code == "conflict" and reason == "request_state_invalid" and record is not None:
+                    if record["status"] in {"closed", "revealed", "cancelled"}:
+                        coverage.late_retry_rejected_seen = True
+
+            elif action in {"close", "reveal", "cancel"} and status == 200:
+                if record is None:
+                    fail(f"{step_name}: control operation for unknown tracked request {request_id!r}")
+                else:
+                    if actor_id is None or actor_id != record.get("host_id"):
+                        fail(f"{step_name}: non-host performed successful request control operation")
+                    previous_status = record["status"]
+                    if action == "close":
+                        if previous_status not in {"open", "closed"}:
+                            fail(f"{step_name}: close succeeded for request status {previous_status!r}")
+                        if previous_status == "open":
+                            record["closed_before_reveal"] = True
+                        record["status"] = "closed"
+                    elif action == "reveal":
+                        if previous_status not in {"open", "closed", "revealed"}:
+                            fail(f"{step_name}: reveal succeeded for request status {previous_status!r}")
+                        if previous_status in {"open", "closed"} and record["closed_before_reveal"]:
+                            coverage.close_separate_from_reveal_seen = True
+                        record["status"] = "revealed"
+                        if actor_id not in record["recipients"]:
+                            coverage.host_nonrecipient_reveal_seen = True
+                    elif action == "cancel":
+                        if previous_status not in {"open", "closed", "cancelled"}:
+                            fail(f"{step_name}: cancel succeeded for request status {previous_status!r}")
+                        if previous_status in {"open", "closed"}:
+                            if record["visibility"] == "hidden_until_reveal" and record["submitted"]:
+                                coverage.cancellation_without_disclosure_seen = True
+                        record["status"] = "cancelled"
+                    if isinstance(response_body, dict) and response_body.get("status") != record["status"]:
+                        fail(
+                            f"{step_name}: {action} response status {response_body.get('status')!r} "
+                            f"does not match expected {record['status']!r}"
+                        )
+
+            elif action == "reveal" and status == 403:
+                code, _ = error_code_and_reason(response_body)
+                if code == "not_host":
+                    coverage.unauthorized_reveal_seen = True
+
+        # GET single request.
+        if (
+            method == "GET"
+            and len(path_parts) == 5
+            and path_parts[1] == "tables"
+            and path_parts[3] == "requests"
+            and status == 200
+        ):
+            pass  # semantic check below via schema RequestView
+
+        if (
+            method == "GET"
+            and len(path_parts) == 5
+            and path_parts[1] == "tables"
+            and path_parts[3] == "requests"
+            and status == 403
+        ):
+            code, _ = error_code_and_reason(response_body)
+            if code == "not_a_recipient":
+                coverage.nonrecipient_read_rejected_seen = True
+
+        # GET request list.
+        if (
+            method == "GET"
+            and len(path_parts) == 4
+            and path_parts[1] == "tables"
+            and path_parts[3] == "requests"
+            and status == 200
+        ):
+            coverage.request_list_seen = True
+            table_id = path_parts[2]
+            if isinstance(response_body, dict) and response_body.get("requests") == []:
+                coverage.request_list_empty_seen = True
+            if isinstance(response_body, dict) and isinstance(response_body.get("requests"), list):
+                host_id = table_host(table_id)
+                expected_ids = [
+                    rid
+                    for rid in table_request_ids.get(table_id, [])
+                    if actor_id == host_id or actor_id in requests[rid]["recipients"]
+                ]
+                actual_ids = [
+                    summary.get("request_id")
+                    for summary in response_body["requests"]
+                    if isinstance(summary, dict)
+                ]
+                if actual_ids != expected_ids:
+                    fail(
+                        f"{step_name}: request list ids {actual_ids!r} do not match "
+                        f"readable requests {expected_ids!r}"
+                    )
+                for summary in response_body["requests"]:
+                    if not isinstance(summary, dict):
+                        continue
+                    rid = summary.get("request_id")
+                    rec = requests.get(rid)
+                    if rec is None:
+                        continue
+                    if summary.get("status") != rec["status"]:
+                        fail(f"{step_name}: request summary status mismatch for {rid!r}")
+                    if summary.get("response_visibility") != rec["visibility"]:
+                        fail(f"{step_name}: request summary visibility mismatch for {rid!r}")
+                    if summary.get("title") != rec["title"]:
+                        fail(f"{step_name}: request summary title mismatch for {rid!r}")
+                    if summary.get("recipient_ids") != rec["recipients"]:
+                        fail(f"{step_name}: request summary recipient_ids mismatch for {rid!r}")
+
+        # Table close cancels open/closed requests without disclosure.
+        if (
+            method == "POST"
+            and len(path_parts) == 4
+            and path_parts[1] == "tables"
+            and path_parts[3] == "close"
+            and status == 200
+        ):
+            table_id = path_parts[2]
+            for rid in table_request_ids.get(table_id, []):
+                rec = requests[rid]
+                if rec["status"] in {"open", "closed"}:
+                    rec["status"] = "cancelled"
+                    coverage.table_closure_cancels_request_seen = True
+
+        # Semantic RequestView check for any successful RequestView response.
+        if expect.get("schema") == "RequestView" and status == 200 or (
+            expect.get("schema") == "RequestView" and status == 201
+        ):
+            check_request_view(step_name, response_body, actor_id, method, req_path)
 
     return errors, len(steps)
 
@@ -1141,13 +1411,14 @@ def validate_scenario(
 def main() -> int:
     """Run all validations and report a concise summary."""
     errors: list[str] = []
+    for stale in STALE_LIFECYCLE_FIXTURES:
+        if stale.exists():
+            errors.append(f"fixtures: stale v2 fixture must be removed: {stale.name}")
+    fixtures: list[tuple[Path, dict[str, Any]]] = []
     try:
         openapi = load_json(OPENAPI_PATH)
-        lifecycle = load_json(LIFECYCLE_PATH)
-        membership = load_json(MEMBERSHIP_PATH)
-        authority = load_json(AUTHORITY_PATH)
-        naming = load_json(NAMING_PATH)
-        listing = load_json(LISTING_PATH)
+        for fixture_path in FIXTURE_PATHS:
+            fixtures.append((fixture_path, load_json(fixture_path)))
     except RuntimeError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
@@ -1159,26 +1430,13 @@ def main() -> int:
     errors.extend(validate_compatibility(openapi, validator))
     coverage = Coverage()
 
-    lifecycle_errors, lifecycle_steps = validate_scenario(
-        LIFECYCLE_PATH, lifecycle, openapi, validator, coverage
-    )
-    membership_errors, membership_steps = validate_scenario(
-        MEMBERSHIP_PATH, membership, openapi, validator, coverage
-    )
-    authority_errors, authority_steps = validate_scenario(
-        AUTHORITY_PATH, authority, openapi, validator, coverage
-    )
-    naming_errors, naming_steps = validate_scenario(
-        NAMING_PATH, naming, openapi, validator, coverage
-    )
-    listing_errors, listing_steps = validate_scenario(
-        LISTING_PATH, listing, openapi, validator, coverage
-    )
-    errors.extend(lifecycle_errors)
-    errors.extend(membership_errors)
-    errors.extend(authority_errors)
-    errors.extend(naming_errors)
-    errors.extend(listing_errors)
+    total_steps = 0
+    for fixture_path, document in fixtures:
+        scenario_errors, scenario_steps = validate_scenario(
+            fixture_path, document, openapi, validator, coverage
+        )
+        errors.extend(scenario_errors)
+        total_steps += scenario_steps
 
     components = openapi.get("components", {}).get("schemas", {})
     expected_codes = set(known_values(components.get("ErrorCode", {})))
@@ -1189,28 +1447,36 @@ def main() -> int:
         errors.append(f"fixtures: missing conflict reason coverage for {reason!r}")
 
     required_coverage = {
-        "opponent_hidden_seen": "active hidden-choice check for an opponent",
-        "observer_hidden_seen": "active hidden-choice check for an observer",
-        "all_submitted_no_reveal_seen": "all players submitted without reveal check",
-        "three_plus_players_seen": "three or more players check",
-        "unauthorized_reveal_seen": "unauthorized reveal check",
-        "host_observer_reveal_seen": "host-as-observer reveal check",
-        "host_observer_action_rejected_seen": "host-as-observer player-action rejection check",
-        "completed_player_seen": "completed revealed state for a player",
-        "completed_observer_seen": "completed revealed state for an observer",
+        "reference_profile_seen": "rock-paper-scissors reference profile over generic requests check",
+        "manual_fields_seen": "manual single-choice and free-text fields check",
+        "min_two_recipients_seen": "at least two explicit recipients check",
+        "opponent_hidden_seen": "hidden response check for another recipient",
+        "host_observer_hidden_seen": "hidden response check for a non-recipient host",
+        "all_responded_hidden_seen": "all responses submitted hidden without reveal check",
+        "unauthorized_reveal_seen": "unauthorized reveal rejection check",
+        "nonrecipient_read_rejected_seen": "non-recipient request read rejection check",
+        "nonrecipient_response_rejected_seen": "non-recipient response rejection check",
+        "host_recipient_response_seen": "host-as-recipient response submission check",
+        "host_nonrecipient_response_rejected_seen": "host-as-non-recipient response rejection check",
+        "host_nonrecipient_reveal_seen": "host-as-non-recipient reveal check",
+        "idempotent_retry_seen": "idempotent response retry check",
+        "response_locked_seen": "locked response conflict check",
+        "close_separate_from_reveal_seen": "collection closure separate from reveal check",
+        "late_retry_rejected_seen": "late retry after closure, reveal or cancellation rejection check",
+        "cancellation_without_disclosure_seen": "cancellation without disclosure check",
+        "table_closure_cancels_request_seen": "table closure cancelling open request check",
+        "consecutive_request_seen": "consecutive request at one table check",
+        "cross_request_isolation_seen": "no cross-request leakage check",
         "reconnect_seen": "reconnect state-fetch check",
-        "repeat_play_seen": "repeat-play check",
+        "host_visible_seen": "host_visible response visibility mode check",
+        "structured_fields_seen": "structured named typed fields check",
+        "host_visible_retrieval_seen": "host retrieval of host_visible responses check",
+        "nonhost_host_visible_hidden_seen": "non-host recipient privacy in host_visible mode check",
         "table_renamed_seen": "successful table rename check",
         "table_listing_seen": "authenticated table listing check",
         "table_listing_empty_seen": "empty table listing check",
-        "automatic_enrollment_seen": "automatic enrollment of all ordinary table members check",
-        "host_player_start_seen": "host-as-player game start check",
-        "host_observer_start_seen": "host-as-observer game start check",
-        "host_capability_exposed_seen": "host participation capability exposure check",
-        "late_arrival_rejected_seen": "late table arrival rejection during active game check",
-        "active_departure_allowed_seen": "allowed active-game departure check",
-        "active_departure_rejected_seen": "minimum-player active-game departure rejection check",
-        "pre_launch_membership_change_seen": "membership change before game launch check",
+        "request_list_seen": "request listing check",
+        "request_list_empty_seen": "empty request listing for non-recipient member check",
     }
     for attribute, description in required_coverage.items():
         if not getattr(coverage, attribute):
@@ -1225,14 +1491,14 @@ def main() -> int:
     print(
         "OK: "
         f"{stats['operations']} operations, {stats['schemas']} schemas, "
-        f"{lifecycle_steps + membership_steps + authority_steps + naming_steps + listing_steps} scenario steps"
+        f"{total_steps} scenario steps"
     )
     print(
         "OK: contract layers are separated, unknown error values are accepted, and coverage includes "
-        "automatic enrollment of all ordinary members, host-as-player and host-as-observer starts, "
-        "host participation capability, membership lifecycle during active games, three or more players, "
-        "all submitted without reveal, hidden choices, unauthorized reveal, host-as-observer reveal, "
-        "atomic reveal, table naming and listing, reconnect, repeat play and all known error values"
+        "generic request/response visibility, explicit recipients, host participation cases, "
+        "idempotent retry, locked responses, stale late retry rejection, distinct close/reveal/cancel "
+        "semantics, atomic reveal, cancellation without disclosure, consecutive requests, no "
+        "cross-request leakage, structured named fields, table closure, reconnect and error coverage"
     )
     return 0
 

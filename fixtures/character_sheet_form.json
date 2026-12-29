@@ -1,0 +1,980 @@
+{
+  "fixture_version": 1,
+  "kind": "scenario",
+  "description": "Named typed fields composing a structured character-sheet-like form without game-specific core knowledge: host-visible response retrieval without manual reconciliation, reconnect and explicit non-host pre-reveal recipient privacy.",
+  "actors": {
+    "host": {
+      "participant_id": "pt-host",
+      "token": "tok-host"
+    },
+    "alice": {
+      "participant_id": "pt-alice",
+      "token": "tok-alice"
+    },
+    "bob": {
+      "participant_id": "pt-bob",
+      "token": "tok-bob"
+    }
+  },
+  "steps": [
+    {
+      "name": "host creates table",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables"
+      },
+      "expect": {
+        "status": 201,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-sheet",
+          "name": "Table",
+          "public_id": "C3D4",
+          "status": "open",
+          "host_id": "pt-host",
+          "members": [
+            {
+              "participant_id": "pt-host",
+              "role": "host"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "host creates invitation",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-sheet/invitations"
+      },
+      "expect": {
+        "status": 201,
+        "schema": "Invitation",
+        "body": {
+          "invitation_id": "inv-sheet",
+          "table_id": "tbl-sheet",
+          "token": "invite-token-sheet"
+        }
+      }
+    },
+    {
+      "name": "alice accepts invitation",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v3/invitations/accept",
+        "body_schema": "AcceptInvitationRequest",
+        "body": {
+          "token": "invite-token-sheet"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-sheet",
+          "name": "Table",
+          "public_id": "C3D4",
+          "status": "open",
+          "host_id": "pt-host",
+          "members": [
+            {
+              "participant_id": "pt-host",
+              "role": "host"
+            },
+            {
+              "participant_id": "pt-alice",
+              "role": "member"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "bob accepts invitation",
+      "actor": "bob",
+      "request": {
+        "method": "POST",
+        "path": "/v3/invitations/accept",
+        "body_schema": "AcceptInvitationRequest",
+        "body": {
+          "token": "invite-token-sheet"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-sheet",
+          "name": "Table",
+          "public_id": "C3D4",
+          "status": "open",
+          "host_id": "pt-host",
+          "members": [
+            {
+              "participant_id": "pt-host",
+              "role": "host"
+            },
+            {
+              "participant_id": "pt-alice",
+              "role": "member"
+            },
+            {
+              "participant_id": "pt-bob",
+              "role": "member"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "host creates structured character-sheet form with host-visible responses",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-sheet/requests",
+        "body_schema": "CreateRequestRequest",
+        "body": {
+          "title": "Character sheet",
+          "content": "Fill in your character form fields.",
+          "fields": [
+            {
+              "type": "free_text",
+              "key": "name",
+              "label": "Character name",
+              "max_length": 80
+            },
+            {
+              "type": "single_choice",
+              "key": "class",
+              "label": "Class",
+              "options": [
+                {
+                  "value": "warrior",
+                  "label": "Warrior"
+                },
+                {
+                  "value": "mage",
+                  "label": "Mage"
+                },
+                {
+                  "value": "rogue",
+                  "label": "Rogue"
+                }
+              ]
+            },
+            {
+              "type": "free_text",
+              "key": "background",
+              "label": "Background",
+              "max_length": 500
+            },
+            {
+              "type": "free_text",
+              "key": "notes",
+              "label": "Notes",
+              "max_length": 1000
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "host_visible"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-sheet-1",
+          "table_id": "tbl-sheet",
+          "title": "Character sheet",
+          "content": "Fill in your character form fields.",
+          "fields": [
+            {
+              "type": "free_text",
+              "key": "name",
+              "label": "Character name",
+              "max_length": 80
+            },
+            {
+              "type": "single_choice",
+              "key": "class",
+              "label": "Class",
+              "options": [
+                {
+                  "value": "warrior",
+                  "label": "Warrior"
+                },
+                {
+                  "value": "mage",
+                  "label": "Mage"
+                },
+                {
+                  "value": "rogue",
+                  "label": "Rogue"
+                }
+              ]
+            },
+            {
+              "type": "free_text",
+              "key": "background",
+              "label": "Background",
+              "max_length": 500
+            },
+            {
+              "type": "free_text",
+              "key": "notes",
+              "label": "Notes",
+              "max_length": 1000
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "host_visible",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-host",
+            "is_recipient": false,
+            "responded": false
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": false,
+              "content": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": false,
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "alice submits her structured character document",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-sheet/requests/req-sheet-1/responses",
+        "body_schema": "SubmitResponseRequest",
+        "body": {
+          "content": {
+            "name": "Aria",
+            "class": "mage",
+            "background": "Scholar",
+            "notes": "Seeks ancient tome"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-sheet-1",
+          "table_id": "tbl-sheet",
+          "title": "Character sheet",
+          "content": "Fill in your character form fields.",
+          "fields": [
+            {
+              "type": "free_text",
+              "key": "name",
+              "label": "Character name",
+              "max_length": 80
+            },
+            {
+              "type": "single_choice",
+              "key": "class",
+              "label": "Class",
+              "options": [
+                {
+                  "value": "warrior",
+                  "label": "Warrior"
+                },
+                {
+                  "value": "mage",
+                  "label": "Mage"
+                },
+                {
+                  "value": "rogue",
+                  "label": "Rogue"
+                }
+              ]
+            },
+            {
+              "type": "free_text",
+              "key": "background",
+              "label": "Background",
+              "max_length": 500
+            },
+            {
+              "type": "free_text",
+              "key": "notes",
+              "label": "Notes",
+              "max_length": 1000
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "host_visible",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-alice",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": {
+                "name": "Aria",
+                "class": "mage",
+                "background": "Scholar",
+                "notes": "Seeks ancient tome"
+              }
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": false,
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "host retrieves alice structured response without manual reconciliation",
+      "actor": "host",
+      "request": {
+        "method": "GET",
+        "path": "/v3/tables/tbl-sheet/requests/req-sheet-1"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-sheet-1",
+          "table_id": "tbl-sheet",
+          "title": "Character sheet",
+          "content": "Fill in your character form fields.",
+          "fields": [
+            {
+              "type": "free_text",
+              "key": "name",
+              "label": "Character name",
+              "max_length": 80
+            },
+            {
+              "type": "single_choice",
+              "key": "class",
+              "label": "Class",
+              "options": [
+                {
+                  "value": "warrior",
+                  "label": "Warrior"
+                },
+                {
+                  "value": "mage",
+                  "label": "Mage"
+                },
+                {
+                  "value": "rogue",
+                  "label": "Rogue"
+                }
+              ]
+            },
+            {
+              "type": "free_text",
+              "key": "background",
+              "label": "Background",
+              "max_length": 500
+            },
+            {
+              "type": "free_text",
+              "key": "notes",
+              "label": "Notes",
+              "max_length": 1000
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "host_visible",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-host",
+            "is_recipient": false,
+            "responded": false
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": {
+                "name": "Aria",
+                "class": "mage",
+                "background": "Scholar",
+                "notes": "Seeks ancient tome"
+              }
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": false,
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "bob submits his structured character document",
+      "actor": "bob",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-sheet/requests/req-sheet-1/responses",
+        "body_schema": "SubmitResponseRequest",
+        "body": {
+          "content": {
+            "name": "Borin",
+            "class": "warrior",
+            "background": "Guard",
+            "notes": "Stoic guard"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-sheet-1",
+          "table_id": "tbl-sheet",
+          "title": "Character sheet",
+          "content": "Fill in your character form fields.",
+          "fields": [
+            {
+              "type": "free_text",
+              "key": "name",
+              "label": "Character name",
+              "max_length": 80
+            },
+            {
+              "type": "single_choice",
+              "key": "class",
+              "label": "Class",
+              "options": [
+                {
+                  "value": "warrior",
+                  "label": "Warrior"
+                },
+                {
+                  "value": "mage",
+                  "label": "Mage"
+                },
+                {
+                  "value": "rogue",
+                  "label": "Rogue"
+                }
+              ]
+            },
+            {
+              "type": "free_text",
+              "key": "background",
+              "label": "Background",
+              "max_length": 500
+            },
+            {
+              "type": "free_text",
+              "key": "notes",
+              "label": "Notes",
+              "max_length": 1000
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "host_visible",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-bob",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": {
+                "name": "Borin",
+                "class": "warrior",
+                "background": "Guard",
+                "notes": "Stoic guard"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "host reconnects and retrieves both persisted responses",
+      "actor": "host",
+      "request": {
+        "method": "GET",
+        "path": "/v3/tables/tbl-sheet/requests/req-sheet-1"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-sheet-1",
+          "table_id": "tbl-sheet",
+          "title": "Character sheet",
+          "content": "Fill in your character form fields.",
+          "fields": [
+            {
+              "type": "free_text",
+              "key": "name",
+              "label": "Character name",
+              "max_length": 80
+            },
+            {
+              "type": "single_choice",
+              "key": "class",
+              "label": "Class",
+              "options": [
+                {
+                  "value": "warrior",
+                  "label": "Warrior"
+                },
+                {
+                  "value": "mage",
+                  "label": "Mage"
+                },
+                {
+                  "value": "rogue",
+                  "label": "Rogue"
+                }
+              ]
+            },
+            {
+              "type": "free_text",
+              "key": "background",
+              "label": "Background",
+              "max_length": 500
+            },
+            {
+              "type": "free_text",
+              "key": "notes",
+              "label": "Notes",
+              "max_length": 1000
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "host_visible",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-host",
+            "is_recipient": false,
+            "responded": false
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": {
+                "name": "Aria",
+                "class": "mage",
+                "background": "Scholar",
+                "notes": "Seeks ancient tome"
+              }
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": {
+                "name": "Borin",
+                "class": "warrior",
+                "background": "Guard",
+                "notes": "Stoic guard"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "host retrieves responses again after reconnect",
+      "actor": "host",
+      "request": {
+        "method": "GET",
+        "path": "/v3/tables/tbl-sheet/requests/req-sheet-1"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-sheet-1",
+          "table_id": "tbl-sheet",
+          "title": "Character sheet",
+          "content": "Fill in your character form fields.",
+          "fields": [
+            {
+              "type": "free_text",
+              "key": "name",
+              "label": "Character name",
+              "max_length": 80
+            },
+            {
+              "type": "single_choice",
+              "key": "class",
+              "label": "Class",
+              "options": [
+                {
+                  "value": "warrior",
+                  "label": "Warrior"
+                },
+                {
+                  "value": "mage",
+                  "label": "Mage"
+                },
+                {
+                  "value": "rogue",
+                  "label": "Rogue"
+                }
+              ]
+            },
+            {
+              "type": "free_text",
+              "key": "background",
+              "label": "Background",
+              "max_length": 500
+            },
+            {
+              "type": "free_text",
+              "key": "notes",
+              "label": "Notes",
+              "max_length": 1000
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "host_visible",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-host",
+            "is_recipient": false,
+            "responded": false
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": {
+                "name": "Aria",
+                "class": "mage",
+                "background": "Scholar",
+                "notes": "Seeks ancient tome"
+              }
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": {
+                "name": "Borin",
+                "class": "warrior",
+                "background": "Guard",
+                "notes": "Stoic guard"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "non-host recipient sees only own structured response before reveal",
+      "actor": "bob",
+      "request": {
+        "method": "GET",
+        "path": "/v3/tables/tbl-sheet/requests/req-sheet-1"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-sheet-1",
+          "table_id": "tbl-sheet",
+          "title": "Character sheet",
+          "content": "Fill in your character form fields.",
+          "fields": [
+            {
+              "type": "free_text",
+              "key": "name",
+              "label": "Character name",
+              "max_length": 80
+            },
+            {
+              "type": "single_choice",
+              "key": "class",
+              "label": "Class",
+              "options": [
+                {
+                  "value": "warrior",
+                  "label": "Warrior"
+                },
+                {
+                  "value": "mage",
+                  "label": "Mage"
+                },
+                {
+                  "value": "rogue",
+                  "label": "Rogue"
+                }
+              ]
+            },
+            {
+              "type": "free_text",
+              "key": "background",
+              "label": "Background",
+              "max_length": 500
+            },
+            {
+              "type": "free_text",
+              "key": "notes",
+              "label": "Notes",
+              "max_length": 1000
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "host_visible",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-bob",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": {
+                "name": "Borin",
+                "class": "warrior",
+                "background": "Guard",
+                "notes": "Stoic guard"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "host reveals structured responses to recipients atomically",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-sheet/requests/req-sheet-1/reveal"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-sheet-1",
+          "table_id": "tbl-sheet",
+          "title": "Character sheet",
+          "content": "Fill in your character form fields.",
+          "fields": [
+            {
+              "type": "free_text",
+              "key": "name",
+              "label": "Character name",
+              "max_length": 80
+            },
+            {
+              "type": "single_choice",
+              "key": "class",
+              "label": "Class",
+              "options": [
+                {
+                  "value": "warrior",
+                  "label": "Warrior"
+                },
+                {
+                  "value": "mage",
+                  "label": "Mage"
+                },
+                {
+                  "value": "rogue",
+                  "label": "Rogue"
+                }
+              ]
+            },
+            {
+              "type": "free_text",
+              "key": "background",
+              "label": "Background",
+              "max_length": 500
+            },
+            {
+              "type": "free_text",
+              "key": "notes",
+              "label": "Notes",
+              "max_length": 1000
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "host_visible",
+          "status": "revealed",
+          "you": {
+            "participant_id": "pt-host",
+            "is_recipient": false,
+            "responded": false
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": {
+                "name": "Aria",
+                "class": "mage",
+                "background": "Scholar",
+                "notes": "Seeks ancient tome"
+              }
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": {
+                "name": "Borin",
+                "class": "warrior",
+                "background": "Guard",
+                "notes": "Stoic guard"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "bob sees revealed structured responses",
+      "actor": "bob",
+      "request": {
+        "method": "GET",
+        "path": "/v3/tables/tbl-sheet/requests/req-sheet-1"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-sheet-1",
+          "table_id": "tbl-sheet",
+          "title": "Character sheet",
+          "content": "Fill in your character form fields.",
+          "fields": [
+            {
+              "type": "free_text",
+              "key": "name",
+              "label": "Character name",
+              "max_length": 80
+            },
+            {
+              "type": "single_choice",
+              "key": "class",
+              "label": "Class",
+              "options": [
+                {
+                  "value": "warrior",
+                  "label": "Warrior"
+                },
+                {
+                  "value": "mage",
+                  "label": "Mage"
+                },
+                {
+                  "value": "rogue",
+                  "label": "Rogue"
+                }
+              ]
+            },
+            {
+              "type": "free_text",
+              "key": "background",
+              "label": "Background",
+              "max_length": 500
+            },
+            {
+              "type": "free_text",
+              "key": "notes",
+              "label": "Notes",
+              "max_length": 1000
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "host_visible",
+          "status": "revealed",
+          "you": {
+            "participant_id": "pt-bob",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": {
+                "name": "Aria",
+                "class": "mage",
+                "background": "Scholar",
+                "notes": "Seeks ancient tome"
+              }
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": {
+                "name": "Borin",
+                "class": "warrior",
+                "background": "Guard",
+                "notes": "Stoic guard"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
