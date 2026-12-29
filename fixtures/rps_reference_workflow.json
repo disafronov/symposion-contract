@@ -1,0 +1,1894 @@
+{
+  "fixture_version": 1,
+  "kind": "scenario",
+  "description": "Permanent rock-paper-scissors host-side reference profile over generic requests: minimum two recipients, explicit host participation as recipient and observer, hidden choices until atomic host reveal, unauthorized response and reveal rejection, reconnect, consecutive requests at one table and no cross-request leakage.",
+  "actors": {
+    "host": {
+      "participant_id": "pt-host",
+      "token": "tok-host"
+    },
+    "alice": {
+      "participant_id": "pt-alice",
+      "token": "tok-alice"
+    },
+    "bob": {
+      "participant_id": "pt-bob",
+      "token": "tok-bob"
+    },
+    "carol": {
+      "participant_id": "pt-carol",
+      "token": "tok-carol"
+    },
+    "dave": {
+      "participant_id": "pt-dave",
+      "token": "tok-dave"
+    }
+  },
+  "steps": [
+    {
+      "name": "protocol discovery",
+      "actor": null,
+      "request": {
+        "method": "GET",
+        "path": "/v3/protocol"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "ProtocolInfo",
+        "body": {
+          "wire_version": 3,
+          "contract_version": "3.0.0",
+          "field_types": [
+            "single_choice",
+            "free_text"
+          ],
+          "response_visibilities": [
+            "hidden_until_reveal",
+            "host_visible"
+          ]
+        }
+      }
+    },
+    {
+      "name": "host creates free table",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables"
+      },
+      "expect": {
+        "status": 201,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-1",
+          "name": "Table",
+          "public_id": "A7F2",
+          "status": "open",
+          "host_id": "pt-host",
+          "members": [
+            {
+              "participant_id": "pt-host",
+              "role": "host"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "host creates invitation",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/invitations"
+      },
+      "expect": {
+        "status": 201,
+        "schema": "Invitation",
+        "body": {
+          "invitation_id": "inv-1",
+          "table_id": "tbl-1",
+          "token": "invite-token-1"
+        }
+      }
+    },
+    {
+      "name": "alice accepts invitation",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v3/invitations/accept",
+        "body_schema": "AcceptInvitationRequest",
+        "body": {
+          "token": "invite-token-1"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-1",
+          "name": "Table",
+          "public_id": "A7F2",
+          "status": "open",
+          "host_id": "pt-host",
+          "members": [
+            {
+              "participant_id": "pt-host",
+              "role": "host"
+            },
+            {
+              "participant_id": "pt-alice",
+              "role": "member"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "bob accepts invitation",
+      "actor": "bob",
+      "request": {
+        "method": "POST",
+        "path": "/v3/invitations/accept",
+        "body_schema": "AcceptInvitationRequest",
+        "body": {
+          "token": "invite-token-1"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-1",
+          "name": "Table",
+          "public_id": "A7F2",
+          "status": "open",
+          "host_id": "pt-host",
+          "members": [
+            {
+              "participant_id": "pt-host",
+              "role": "host"
+            },
+            {
+              "participant_id": "pt-alice",
+              "role": "member"
+            },
+            {
+              "participant_id": "pt-bob",
+              "role": "member"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "carol accepts invitation",
+      "actor": "carol",
+      "request": {
+        "method": "POST",
+        "path": "/v3/invitations/accept",
+        "body_schema": "AcceptInvitationRequest",
+        "body": {
+          "token": "invite-token-1"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-1",
+          "name": "Table",
+          "public_id": "A7F2",
+          "status": "open",
+          "host_id": "pt-host",
+          "members": [
+            {
+              "participant_id": "pt-host",
+              "role": "host"
+            },
+            {
+              "participant_id": "pt-alice",
+              "role": "member"
+            },
+            {
+              "participant_id": "pt-bob",
+              "role": "member"
+            },
+            {
+              "participant_id": "pt-carol",
+              "role": "member"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "non-member cannot read table",
+      "actor": "dave",
+      "request": {
+        "method": "GET",
+        "path": "/v3/tables/tbl-1"
+      },
+      "expect": {
+        "status": 403,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "not_a_member",
+            "message": "Requester is not a member of this table."
+          }
+        }
+      }
+    },
+    {
+      "name": "unauthenticated request is rejected",
+      "actor": null,
+      "request": {
+        "method": "GET",
+        "path": "/v3/tables/tbl-1"
+      },
+      "expect": {
+        "status": 401,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "unauthenticated",
+            "message": "A valid bearer token is required."
+          }
+        }
+      }
+    },
+    {
+      "name": "non-host cannot create request",
+      "actor": "bob",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests",
+        "body_schema": "CreateRequestRequest",
+        "body": {
+          "title": "Rock, paper, scissors",
+          "content": "Choose rock, paper or scissors.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "choice",
+              "label": "Choose your move",
+              "options": [
+                {
+                  "value": "rock",
+                  "label": "Rock"
+                },
+                {
+                  "value": "paper",
+                  "label": "Paper"
+                },
+                {
+                  "value": "scissors",
+                  "label": "Scissors"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-host",
+            "pt-alice",
+            "pt-bob",
+            "pt-carol"
+          ],
+          "response_visibility": "hidden_until_reveal"
+        }
+      },
+      "expect": {
+        "status": 403,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "not_host",
+            "message": "Only the table host may perform this operation."
+          }
+        }
+      }
+    },
+    {
+      "name": "host creates rock-paper-scissors reference request with explicit host participation",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests",
+        "body_schema": "CreateRequestRequest",
+        "body": {
+          "title": "Rock, paper, scissors",
+          "content": "Choose rock, paper or scissors.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "choice",
+              "label": "Choose your move",
+              "options": [
+                {
+                  "value": "rock",
+                  "label": "Rock"
+                },
+                {
+                  "value": "paper",
+                  "label": "Paper"
+                },
+                {
+                  "value": "scissors",
+                  "label": "Scissors"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-host",
+            "pt-alice",
+            "pt-bob",
+            "pt-carol"
+          ],
+          "response_visibility": "hidden_until_reveal"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-1",
+          "table_id": "tbl-1",
+          "title": "Rock, paper, scissors",
+          "content": "Choose rock, paper or scissors.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "choice",
+              "label": "Choose your move",
+              "options": [
+                {
+                  "value": "rock",
+                  "label": "Rock"
+                },
+                {
+                  "value": "paper",
+                  "label": "Paper"
+                },
+                {
+                  "value": "scissors",
+                  "label": "Scissors"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-host",
+            "pt-alice",
+            "pt-bob",
+            "pt-carol"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-host",
+            "is_recipient": true,
+            "responded": false
+          },
+          "responses": [
+            {
+              "participant_id": "pt-host",
+              "responded": false,
+              "content": null
+            },
+            {
+              "participant_id": "pt-alice",
+              "responded": false,
+              "content": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": false,
+              "content": null
+            },
+            {
+              "participant_id": "pt-carol",
+              "responded": false,
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "alice submits hidden RPS choice",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-1/responses",
+        "body_schema": "SubmitResponseRequest",
+        "body": {
+          "content": {
+            "choice": "paper"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-1",
+          "table_id": "tbl-1",
+          "title": "Rock, paper, scissors",
+          "content": "Choose rock, paper or scissors.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "choice",
+              "label": "Choose your move",
+              "options": [
+                {
+                  "value": "rock",
+                  "label": "Rock"
+                },
+                {
+                  "value": "paper",
+                  "label": "Paper"
+                },
+                {
+                  "value": "scissors",
+                  "label": "Scissors"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-host",
+            "pt-alice",
+            "pt-bob",
+            "pt-carol"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-alice",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-host",
+              "responded": false,
+              "content": null
+            },
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": {
+                "choice": "paper"
+              }
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": false,
+              "content": null
+            },
+            {
+              "participant_id": "pt-carol",
+              "responded": false,
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "bob submits hidden RPS choice",
+      "actor": "bob",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-1/responses",
+        "body_schema": "SubmitResponseRequest",
+        "body": {
+          "content": {
+            "choice": "scissors"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-1",
+          "table_id": "tbl-1",
+          "title": "Rock, paper, scissors",
+          "content": "Choose rock, paper or scissors.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "choice",
+              "label": "Choose your move",
+              "options": [
+                {
+                  "value": "rock",
+                  "label": "Rock"
+                },
+                {
+                  "value": "paper",
+                  "label": "Paper"
+                },
+                {
+                  "value": "scissors",
+                  "label": "Scissors"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-host",
+            "pt-alice",
+            "pt-bob",
+            "pt-carol"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-bob",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-host",
+              "responded": false,
+              "content": null
+            },
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": {
+                "choice": "scissors"
+              }
+            },
+            {
+              "participant_id": "pt-carol",
+              "responded": false,
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "carol submits hidden RPS choice",
+      "actor": "carol",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-1/responses",
+        "body_schema": "SubmitResponseRequest",
+        "body": {
+          "content": {
+            "choice": "rock"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-1",
+          "table_id": "tbl-1",
+          "title": "Rock, paper, scissors",
+          "content": "Choose rock, paper or scissors.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "choice",
+              "label": "Choose your move",
+              "options": [
+                {
+                  "value": "rock",
+                  "label": "Rock"
+                },
+                {
+                  "value": "paper",
+                  "label": "Paper"
+                },
+                {
+                  "value": "scissors",
+                  "label": "Scissors"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-host",
+            "pt-alice",
+            "pt-bob",
+            "pt-carol"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-carol",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-host",
+              "responded": false,
+              "content": null
+            },
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": null
+            },
+            {
+              "participant_id": "pt-carol",
+              "responded": true,
+              "content": {
+                "choice": "rock"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "host submits hidden RPS choice",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-1/responses",
+        "body_schema": "SubmitResponseRequest",
+        "body": {
+          "content": {
+            "choice": "rock"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-1",
+          "table_id": "tbl-1",
+          "title": "Rock, paper, scissors",
+          "content": "Choose rock, paper or scissors.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "choice",
+              "label": "Choose your move",
+              "options": [
+                {
+                  "value": "rock",
+                  "label": "Rock"
+                },
+                {
+                  "value": "paper",
+                  "label": "Paper"
+                },
+                {
+                  "value": "scissors",
+                  "label": "Scissors"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-host",
+            "pt-alice",
+            "pt-bob",
+            "pt-carol"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-host",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-host",
+              "responded": true,
+              "content": {
+                "choice": "rock"
+              }
+            },
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": null
+            },
+            {
+              "participant_id": "pt-carol",
+              "responded": true,
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "host sees all responded without any other RPS choice before reveal",
+      "actor": "host",
+      "request": {
+        "method": "GET",
+        "path": "/v3/tables/tbl-1/requests/req-1"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-1",
+          "table_id": "tbl-1",
+          "title": "Rock, paper, scissors",
+          "content": "Choose rock, paper or scissors.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "choice",
+              "label": "Choose your move",
+              "options": [
+                {
+                  "value": "rock",
+                  "label": "Rock"
+                },
+                {
+                  "value": "paper",
+                  "label": "Paper"
+                },
+                {
+                  "value": "scissors",
+                  "label": "Scissors"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-host",
+            "pt-alice",
+            "pt-bob",
+            "pt-carol"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-host",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-host",
+              "responded": true,
+              "content": {
+                "choice": "rock"
+              }
+            },
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": null
+            },
+            {
+              "participant_id": "pt-carol",
+              "responded": true,
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "alice sees all responded without any opponent RPS choice before reveal",
+      "actor": "alice",
+      "request": {
+        "method": "GET",
+        "path": "/v3/tables/tbl-1/requests/req-1"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-1",
+          "table_id": "tbl-1",
+          "title": "Rock, paper, scissors",
+          "content": "Choose rock, paper or scissors.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "choice",
+              "label": "Choose your move",
+              "options": [
+                {
+                  "value": "rock",
+                  "label": "Rock"
+                },
+                {
+                  "value": "paper",
+                  "label": "Paper"
+                },
+                {
+                  "value": "scissors",
+                  "label": "Scissors"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-host",
+            "pt-alice",
+            "pt-bob",
+            "pt-carol"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-alice",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-host",
+              "responded": true,
+              "content": null
+            },
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": {
+                "choice": "paper"
+              }
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": null
+            },
+            {
+              "participant_id": "pt-carol",
+              "responded": true,
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "recipient cannot reveal RPS request",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-1/reveal"
+      },
+      "expect": {
+        "status": 403,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "not_host",
+            "message": "Only the table host may perform this operation."
+          }
+        }
+      }
+    },
+    {
+      "name": "non-member cannot reveal RPS request",
+      "actor": "dave",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-1/reveal"
+      },
+      "expect": {
+        "status": 403,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "not_a_member",
+            "message": "Requester is not a member of this table."
+          }
+        }
+      }
+    },
+    {
+      "name": "host reveal atomically makes all RPS choices visible",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-1/reveal"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-1",
+          "table_id": "tbl-1",
+          "title": "Rock, paper, scissors",
+          "content": "Choose rock, paper or scissors.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "choice",
+              "label": "Choose your move",
+              "options": [
+                {
+                  "value": "rock",
+                  "label": "Rock"
+                },
+                {
+                  "value": "paper",
+                  "label": "Paper"
+                },
+                {
+                  "value": "scissors",
+                  "label": "Scissors"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-host",
+            "pt-alice",
+            "pt-bob",
+            "pt-carol"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "revealed",
+          "you": {
+            "participant_id": "pt-host",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-host",
+              "responded": true,
+              "content": {
+                "choice": "rock"
+              }
+            },
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": {
+                "choice": "paper"
+              }
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": {
+                "choice": "scissors"
+              }
+            },
+            {
+              "participant_id": "pt-carol",
+              "responded": true,
+              "content": {
+                "choice": "rock"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "alice sees revealed RPS choices",
+      "actor": "alice",
+      "request": {
+        "method": "GET",
+        "path": "/v3/tables/tbl-1/requests/req-1"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-1",
+          "table_id": "tbl-1",
+          "title": "Rock, paper, scissors",
+          "content": "Choose rock, paper or scissors.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "choice",
+              "label": "Choose your move",
+              "options": [
+                {
+                  "value": "rock",
+                  "label": "Rock"
+                },
+                {
+                  "value": "paper",
+                  "label": "Paper"
+                },
+                {
+                  "value": "scissors",
+                  "label": "Scissors"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-host",
+            "pt-alice",
+            "pt-bob",
+            "pt-carol"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "revealed",
+          "you": {
+            "participant_id": "pt-alice",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-host",
+              "responded": true,
+              "content": {
+                "choice": "rock"
+              }
+            },
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": {
+                "choice": "paper"
+              }
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": {
+                "choice": "scissors"
+              }
+            },
+            {
+              "participant_id": "pt-carol",
+              "responded": true,
+              "content": {
+                "choice": "rock"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "bob sees revealed RPS choices",
+      "actor": "bob",
+      "request": {
+        "method": "GET",
+        "path": "/v3/tables/tbl-1/requests/req-1"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-1",
+          "table_id": "tbl-1",
+          "title": "Rock, paper, scissors",
+          "content": "Choose rock, paper or scissors.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "choice",
+              "label": "Choose your move",
+              "options": [
+                {
+                  "value": "rock",
+                  "label": "Rock"
+                },
+                {
+                  "value": "paper",
+                  "label": "Paper"
+                },
+                {
+                  "value": "scissors",
+                  "label": "Scissors"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-host",
+            "pt-alice",
+            "pt-bob",
+            "pt-carol"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "revealed",
+          "you": {
+            "participant_id": "pt-bob",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-host",
+              "responded": true,
+              "content": {
+                "choice": "rock"
+              }
+            },
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": {
+                "choice": "paper"
+              }
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": {
+                "choice": "scissors"
+              }
+            },
+            {
+              "participant_id": "pt-carol",
+              "responded": true,
+              "content": {
+                "choice": "rock"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "carol sees revealed RPS choices",
+      "actor": "carol",
+      "request": {
+        "method": "GET",
+        "path": "/v3/tables/tbl-1/requests/req-1"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-1",
+          "table_id": "tbl-1",
+          "title": "Rock, paper, scissors",
+          "content": "Choose rock, paper or scissors.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "choice",
+              "label": "Choose your move",
+              "options": [
+                {
+                  "value": "rock",
+                  "label": "Rock"
+                },
+                {
+                  "value": "paper",
+                  "label": "Paper"
+                },
+                {
+                  "value": "scissors",
+                  "label": "Scissors"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-host",
+            "pt-alice",
+            "pt-bob",
+            "pt-carol"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "revealed",
+          "you": {
+            "participant_id": "pt-carol",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-host",
+              "responded": true,
+              "content": {
+                "choice": "rock"
+              }
+            },
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": {
+                "choice": "paper"
+              }
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": {
+                "choice": "scissors"
+              }
+            },
+            {
+              "participant_id": "pt-carol",
+              "responded": true,
+              "content": {
+                "choice": "rock"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "alice reconnects and sees the same revealed RPS state",
+      "actor": "alice",
+      "request": {
+        "method": "GET",
+        "path": "/v3/tables/tbl-1/requests/req-1"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-1",
+          "table_id": "tbl-1",
+          "title": "Rock, paper, scissors",
+          "content": "Choose rock, paper or scissors.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "choice",
+              "label": "Choose your move",
+              "options": [
+                {
+                  "value": "rock",
+                  "label": "Rock"
+                },
+                {
+                  "value": "paper",
+                  "label": "Paper"
+                },
+                {
+                  "value": "scissors",
+                  "label": "Scissors"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-host",
+            "pt-alice",
+            "pt-bob",
+            "pt-carol"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "revealed",
+          "you": {
+            "participant_id": "pt-alice",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-host",
+              "responded": true,
+              "content": {
+                "choice": "rock"
+              }
+            },
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": {
+                "choice": "paper"
+              }
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": {
+                "choice": "scissors"
+              }
+            },
+            {
+              "participant_id": "pt-carol",
+              "responded": true,
+              "content": {
+                "choice": "rock"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "host composes repeat RPS request at same table as observing host",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests",
+        "body_schema": "CreateRequestRequest",
+        "body": {
+          "title": "Rock, paper, scissors",
+          "content": "Choose rock, paper or scissors.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "choice",
+              "label": "Choose your move",
+              "options": [
+                {
+                  "value": "rock",
+                  "label": "Rock"
+                },
+                {
+                  "value": "paper",
+                  "label": "Paper"
+                },
+                {
+                  "value": "scissors",
+                  "label": "Scissors"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob",
+            "pt-carol"
+          ],
+          "response_visibility": "hidden_until_reveal"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-2",
+          "table_id": "tbl-1",
+          "title": "Rock, paper, scissors",
+          "content": "Choose rock, paper or scissors.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "choice",
+              "label": "Choose your move",
+              "options": [
+                {
+                  "value": "rock",
+                  "label": "Rock"
+                },
+                {
+                  "value": "paper",
+                  "label": "Paper"
+                },
+                {
+                  "value": "scissors",
+                  "label": "Scissors"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob",
+            "pt-carol"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-host",
+            "is_recipient": false,
+            "responded": false
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": false,
+              "content": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": false,
+              "content": null
+            },
+            {
+              "participant_id": "pt-carol",
+              "responded": false,
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "non-recipient host cannot submit a response",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-2/responses",
+        "body_schema": "SubmitResponseRequest",
+        "body": {
+          "content": {
+            "choice": "rock"
+          }
+        }
+      },
+      "expect": {
+        "status": 403,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "not_a_recipient",
+            "message": "Requester is not an explicit recipient of this request."
+          }
+        }
+      }
+    },
+    {
+      "name": "alice submits hidden choice in repeat RPS request",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-2/responses",
+        "body_schema": "SubmitResponseRequest",
+        "body": {
+          "content": {
+            "choice": "rock"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-2",
+          "table_id": "tbl-1",
+          "title": "Rock, paper, scissors",
+          "content": "Choose rock, paper or scissors.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "choice",
+              "label": "Choose your move",
+              "options": [
+                {
+                  "value": "rock",
+                  "label": "Rock"
+                },
+                {
+                  "value": "paper",
+                  "label": "Paper"
+                },
+                {
+                  "value": "scissors",
+                  "label": "Scissors"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob",
+            "pt-carol"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-alice",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": {
+                "choice": "rock"
+              }
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": false,
+              "content": null
+            },
+            {
+              "participant_id": "pt-carol",
+              "responded": false,
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "bob submits hidden choice in repeat RPS request",
+      "actor": "bob",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-2/responses",
+        "body_schema": "SubmitResponseRequest",
+        "body": {
+          "content": {
+            "choice": "paper"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-2",
+          "table_id": "tbl-1",
+          "title": "Rock, paper, scissors",
+          "content": "Choose rock, paper or scissors.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "choice",
+              "label": "Choose your move",
+              "options": [
+                {
+                  "value": "rock",
+                  "label": "Rock"
+                },
+                {
+                  "value": "paper",
+                  "label": "Paper"
+                },
+                {
+                  "value": "scissors",
+                  "label": "Scissors"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob",
+            "pt-carol"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-bob",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": {
+                "choice": "paper"
+              }
+            },
+            {
+              "participant_id": "pt-carol",
+              "responded": false,
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "carol submits hidden choice in repeat RPS request",
+      "actor": "carol",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-2/responses",
+        "body_schema": "SubmitResponseRequest",
+        "body": {
+          "content": {
+            "choice": "scissors"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-2",
+          "table_id": "tbl-1",
+          "title": "Rock, paper, scissors",
+          "content": "Choose rock, paper or scissors.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "choice",
+              "label": "Choose your move",
+              "options": [
+                {
+                  "value": "rock",
+                  "label": "Rock"
+                },
+                {
+                  "value": "paper",
+                  "label": "Paper"
+                },
+                {
+                  "value": "scissors",
+                  "label": "Scissors"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob",
+            "pt-carol"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-carol",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": null
+            },
+            {
+              "participant_id": "pt-carol",
+              "responded": true,
+              "content": {
+                "choice": "scissors"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "observing host sees all responded without hidden choices in repeat request",
+      "actor": "host",
+      "request": {
+        "method": "GET",
+        "path": "/v3/tables/tbl-1/requests/req-2"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-2",
+          "table_id": "tbl-1",
+          "title": "Rock, paper, scissors",
+          "content": "Choose rock, paper or scissors.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "choice",
+              "label": "Choose your move",
+              "options": [
+                {
+                  "value": "rock",
+                  "label": "Rock"
+                },
+                {
+                  "value": "paper",
+                  "label": "Paper"
+                },
+                {
+                  "value": "scissors",
+                  "label": "Scissors"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob",
+            "pt-carol"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-host",
+            "is_recipient": false,
+            "responded": false
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": null
+            },
+            {
+              "participant_id": "pt-carol",
+              "responded": true,
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "host observer reveals repeat RPS request atomically",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-2/reveal"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-2",
+          "table_id": "tbl-1",
+          "title": "Rock, paper, scissors",
+          "content": "Choose rock, paper or scissors.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "choice",
+              "label": "Choose your move",
+              "options": [
+                {
+                  "value": "rock",
+                  "label": "Rock"
+                },
+                {
+                  "value": "paper",
+                  "label": "Paper"
+                },
+                {
+                  "value": "scissors",
+                  "label": "Scissors"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob",
+            "pt-carol"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "revealed",
+          "you": {
+            "participant_id": "pt-host",
+            "is_recipient": false,
+            "responded": false
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": {
+                "choice": "rock"
+              }
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": {
+                "choice": "paper"
+              }
+            },
+            {
+              "participant_id": "pt-carol",
+              "responded": true,
+              "content": {
+                "choice": "scissors"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "alice sees repeat RPS request revealed choices without leakage",
+      "actor": "alice",
+      "request": {
+        "method": "GET",
+        "path": "/v3/tables/tbl-1/requests/req-2"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-2",
+          "table_id": "tbl-1",
+          "title": "Rock, paper, scissors",
+          "content": "Choose rock, paper or scissors.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "choice",
+              "label": "Choose your move",
+              "options": [
+                {
+                  "value": "rock",
+                  "label": "Rock"
+                },
+                {
+                  "value": "paper",
+                  "label": "Paper"
+                },
+                {
+                  "value": "scissors",
+                  "label": "Scissors"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob",
+            "pt-carol"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "revealed",
+          "you": {
+            "participant_id": "pt-alice",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": {
+                "choice": "rock"
+              }
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": {
+                "choice": "paper"
+              }
+            },
+            {
+              "participant_id": "pt-carol",
+              "responded": true,
+              "content": {
+                "choice": "scissors"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

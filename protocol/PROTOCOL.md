@@ -1,32 +1,30 @@
-# Symposion wire protocol version 2
+# Symposion wire protocol version 3
 
-This document is the normative human-readable specification of the Symposion wire protocol version 2. The machine-readable schema is [`openapi.json`](openapi.json); executable validation fixtures live in [`../fixtures/`](../fixtures/) and are checked by [`../scripts/validate_fixtures.py`](../scripts/validate_fixtures.py). Version 2 makes table membership imply game participation and replaces manual game joining and separate start with one host start action and explicit host participation; it is a new wire major version because those changes are not backward compatible with wire version 1.
+This document is the normative human-readable specification of the Symposion wire protocol version 3. The machine-readable schema is [`openapi.json`](openapi.json); executable validation fixtures live in [`../fixtures/`](../fixtures/) and are checked by [`../scripts/validate_fixtures.py`](../scripts/validate_fixtures.py). Version 3 replaces the mandatory table -> game -> game-specific action hierarchy with the generic table -> request -> response contract. It is a new wire major version because the v2 game endpoints, schemas and discriminators are not backward compatible with this contract.
 
-The contract separates three layers:
+The contract separates two protocol layers and one host-side layer:
 
 1. The **table contract** defines identity boundaries, host authority, membership, invitations and table lifetime.
-2. The **generic game-session contract** defines game identity and type, participation and the shared lifecycle without game-specific fields.
-3. The **game-type-specific contract** defines actions, state, visibility and game-specific operations. Rock-paper-scissors is the reference game type and the only game type defined in v1.
+2. The **generic request/response contract** defines request identity, explicit authorized recipients, self-contained content, typed input fields, response visibility, collection lifecycle and recipient-specific views.
+3. **Profiles** are host-side tools for composing generic requests. They are not part of the wire protocol and have no wire discriminator, endpoint or schema. Participants receive self-contained requests and never need profile, game or round knowledge.
 
-Adding a game type extends the explicit `game_type` discriminator and game-specific schemas without changing table semantics, existing rock-paper-scissors semantics or mandatory fields of generic session and player schemas. The protocol remains intentionally small: it does not define a universal game engine.
-
-The protocol defines the provider-independent identity boundary, host-controlled game-independent table lifecycle and naming, immutable public table identifiers, authenticated table listing, invitations, membership, automatic game enrollment, one host start action with explicit host participation, generic session lifecycle, game-type-specific state and actions, recipient-specific rock-paper-scissors visibility, explicit host reveal, reconnect and repeat play, errors, authorization and compatibility. Implementation details such as languages, persistence and deployment configuration remain outside this contract.
+The protocol defines the provider-independent identity boundary, host-controlled game-independent table lifecycle and naming, immutable public table identifiers, authenticated table listing, invitations, membership, generic request creation and listing, explicit recipient authorization, typed response submission bound to the authenticated participant, distinct collection closure, atomic reveal and cancellation semantics, recipient-specific visibility, reconnect, stale request rejection, errors, authorization and compatibility. Implementation details such as languages, persistence and deployment configuration remain outside this contract. Rock-paper-scissors is defined as a permanent free host-side reference profile over the generic API, not as a core game type.
 
 ## Transport and schema
 
 - Transport: HTTP/1.1 over TLS (HTTPS) using standard HTTP methods, status codes and headers.
 - Payload format: UTF-8 JSON. Requests and responses with bodies use `Content-Type: application/json`.
-- Base path: `/v2`. The major version in the path is the wire major version.
+- Base path: `/v3`. The major version in the path is the wire major version.
 - Synchronization: request/response snapshots. No WebSocket, Server-Sent Events, long polling or persistent transport session is required. Clients may poll `GET` endpoints; reconnection is simply re-authentication followed by fetching current state.
 - Machine-readable schema: OpenAPI 3.1.0 in JSON (`protocol/openapi.json`), whose components use JSON Schema 2020-12. OpenAPI was chosen because it describes both HTTP operations and JSON payloads with one standard, JSON-native document, and its schemas can be validated without a custom schema language or code generator.
 - Success responses are plain resource objects without a custom envelope. Error responses use the single envelope described under [Errors](#errors).
 - All identifiers and tokens are opaque strings. Clients must not parse them or infer ordering, provider identity or permissions from them.
 - Unknown JSON object fields must be ignored by clients and servers. Object field order is not significant.
-- Game-type-specific views and action requests use the explicit `game_type` discriminator. Generic table and game-session schemas contain no mandatory game-type-specific fields.
+- Generic table and request/response schemas contain no mandatory game, session, player or profile discriminator. The request input field list carries the only typed content discriminator in the protocol.
 
 ## Identity boundary
 
-Except for `GET /v2/protocol`, every request requires:
+Except for `GET /v3/protocol`, every request requires:
 
 ```http
 Authorization: Bearer <session-token>
@@ -38,27 +36,27 @@ All domain resources use a server-assigned, provider-independent `participant_id
 
 ## Authorization model
 
-The contract explicitly separates table authority from game participation role.
+The contract explicitly separates table authority from request recipient status.
 
 Table roles:
 
 - `host`: the authenticated principal that created the table. The host is also a member of the table. There is exactly one host.
 - `member`: any other authenticated principal that joined through an invitation.
 
-Clients mark the host member entry as `[Host]` in member lists. The marker is presentation only; ordinary members have no marker, and the marker does not create a new role or alter table authority or game role.
+Clients mark the host member entry as `[Host]` in member lists. The marker is presentation only; ordinary members have no marker, and the marker does not create a new role, alter table authority or grant response privileges.
 
-Table authority covers host-only operations: create, list and revoke invitations; close the table; remove another member; start and cancel games; and any host-only operation defined by a game type (for rock-paper-scissors, reveal). Table authority is independent of a game session role. A host who is an observer of a game retains host table authority for that game, including the rock-paper-scissors reveal operation. Table authority never grants game player privileges and never alters game rules, player choices, visibility or outcomes. The server does not calculate winners or outcomes.
+Table authority covers host-only operations: create, list and revoke invitations; close the table; remove another member; create requests; close request collection; reveal request responses; and cancel requests. Table authority is independent of request recipient status. A host who is not a recipient retains host authority for the request, including close, reveal and cancel, but cannot submit a response.
 
-Member operations: read table state, list and read games, accept invitations, leave the table, receive recipient-specific state and submit game-type actions for games in which they are a player. Ordinary members have no manual game join or participation toggle.
+Member operations: read table state, list and read requests they are authorized to read, accept invitations, leave the table, receive recipient-specific state and submit responses for requests in which they are an explicit recipient. Ordinary members have no manual join or participation toggle for an existing request.
 
-Within a game session:
+Within a request:
 
-- `player`: a table member enrolled in that game. All ordinary table members are enrolled automatically when the host starts a game; the host is enrolled only when the host explicitly opts in through the start action and the game type permits it. Player role permits game-type-defined player actions and recipient state for that player.
-- `observer`: a table member who is not a player of that game, notably the host when the host does not participate. Observers may read recipient-specific state allowed by the game type's visibility rules, but they cannot submit game actions or invoke host-only operations. A player who is not the host also cannot invoke host-only operations.
+- `recipient`: a table member explicitly named in the request recipient list. A recipient may read the request and submit at most one response while collection is open. The host is a recipient only when explicitly included and then answers under exactly the same validation, locking and visibility rules as other recipients.
+- `reader`: the table host and every explicit recipient of the request. Readers may read the request view and receive recipient-specific response visibility. A non-recipient ordinary table member is not a reader and receives `403 not_a_recipient` when addressing the request directly. A non-member receives `403 not_a_member`.
 
-Thus host authority is checked from table role, while permission to perform player actions is checked from game role. A host who is an observer may reveal rock-paper-scissors choices but cannot submit a rock-paper-scissors choice.
+Host authority is checked from table role, while response submission is checked from explicit recipient membership. A host who is a recipient submits responses under identical rules; a host who is not a recipient may close, reveal or cancel the request but receives `403 not_a_recipient` when submitting a response. Table authority never bypasses the request response visibility mode: under `hidden_until_reveal` a host sees submission status but not hidden response content before reveal, whether the host is a recipient or an observer, while under `host_visible` the host may read submitted content as defined by that mode.
 
-For requests targeting an existing resource, servers check authentication first (`401`), then resource existence (`404`), then table membership and role (`403`), then payload validation (`400`), then lifecycle state conflicts (`409`). Requests without an identified resource or with an unparseable body may be rejected with `400 invalid_request`. The host participation capability is part of payload validation: an explicit `host_participates` value that contradicts a `required` or `prohibited` capability returns `400 invalid_request`.
+For requests targeting an existing resource, servers check authentication first (`401`), then resource existence (`404`), then table membership and role or recipient authorization (`403`), then payload validation (`400`), then lifecycle state conflicts (`409`). Requests without an identified resource or with an unparseable body may be rejected with `400 invalid_request`.
 
 ## Tables
 
@@ -70,104 +68,116 @@ A table is game-independent. Its view is:
 - `status`: `open` or `closed`.
 - `host_id`: participant identifier of the host.
 - `members`: table members ordered host first, then other members in join order.
-- `current_game_id`: identifier of the active game session, or `null` when no active game exists.
 
 The editable `name` is deliberately separate from the immutable `public_id`. Clients render them together as `{name} ({public_id})`, for example `Table (A7F2)` initially and `Friday Games (A7F2)` after rename, including in table listings. The parentheses are presentation only and are not part of the editable `name`. The `public_id` is server-assigned from non-secret table identity, never derived from an invitation or session token, and never used for authorization. Names are not required to be unique.
 
 Lifecycle:
 
-1. `POST /v2/tables` by any authenticated principal creates an `open` table with default name `Table` and a server-assigned immutable `public_id`. The requester becomes `host` and first member. Table creation has no billing, sponsorship or advertising fields and is free for rock-paper-scissors.
-2. `GET /v2/tables` by any authenticated principal lists the open tables in which the caller currently has membership, including host memberships regardless of game participation role. It returns a `TableList` ordered by table creation, oldest first. Closed tables, other users' tables and departed memberships are excluded. When the caller belongs to no open table, the response is `200` with an empty `tables` array. Missing or invalid authentication returns `401 unauthenticated`.
-3. `GET /v2/tables/{table_id}` returns the table view to a member, including for a closed table.
-4. `POST /v2/tables/{table_id}/rename` by the host renames an `open` table and returns the updated table view. The request body is `{"name":"<table-name>"}`. `name` is a trimmed non-empty string of 1 to 64 characters with no leading or trailing whitespace and no control characters; invalid names are rejected with `400 invalid_request`. Renaming to the current name is idempotent and returns `200`. Renaming does not change `table_id`, `public_id`, status, host, membership, invitations or games; it has no effect on existing invitation links. A non-member returns `403 not_a_member`, a non-host member returns `403 not_host`, an unknown table returns `404 not_found`, and renaming a closed table returns `409 conflict` with reason `table_closed`.
-5. `POST /v2/tables/{table_id}/close` by the host transitions the table to `closed`. Closing revokes all invitations and cancels any active game. Closed is terminal. Closing an already closed table is idempotent and returns the closed table view.
-6. After closure, members may still read table state and game history, but all mutating requests other than an idempotent `close` return `409 conflict` with reason `table_closed`.
+1. `POST /v3/tables` by any authenticated principal creates an `open` table with default name `Table` and a server-assigned immutable `public_id`. The requester becomes `host` and first member. Table creation has no billing, sponsorship or advertising fields and is free for rock-paper-scissors.
+2. `GET /v3/tables` by any authenticated principal lists the open tables in which the caller currently has membership, including host memberships regardless of recipient status. It returns a `TableList` ordered by table creation, oldest first. Closed tables, other users' tables and departed memberships are excluded. When the caller belongs to no open table, the response is `200` with an empty `tables` array. Missing or invalid authentication returns `401 unauthenticated`.
+3. `GET /v3/tables/{table_id}` returns the table view to a member, including for a closed table.
+4. `POST /v3/tables/{table_id}/rename` by the host renames an `open` table and returns the updated table view. The request body is `{"name":"<table-name>"}`. `name` is a trimmed non-empty string of 1 to 64 characters with no leading or trailing whitespace and no control characters; invalid names are rejected with `400 invalid_request`. Renaming to the current name is idempotent and returns `200`. Renaming does not change `table_id`, `public_id`, status, host, membership, invitations or requests; it has no effect on existing invitation links. A non-member returns `403 not_a_member`, a non-host member returns `403 not_host`, an unknown table returns `404 not_found`, and renaming a closed table returns `409 conflict` with reason `table_closed`.
+5. `POST /v3/tables/{table_id}/close` by the host transitions the table to `closed`. Closing revokes all invitations and cancels every `open` or `closed` request at the table without disclosing hidden response content; revealed requests remain readable history. Closed is terminal. Closing an already closed table is idempotent and returns the closed table view.
+6. After closure, members may still read table state and request history, but all mutating requests other than an idempotent table `close` return `409 conflict` with reason `table_closed`. For a closed table, `table_closed` takes precedence over request state conflicts.
 
 ## Invitations and membership
 
-`POST /v2/tables/{table_id}/invitations` by the host creates a reusable opaque invitation `token` with an `invitation_id`. The token is represented as a link or QR code. A new invitation link includes the table's immutable `public_id` (for example `A7F2`) so users can correlate a link with its table; that identifier is non-secret, is never derived from the invitation token or any secret token fragment, and never authorizes access. Invitation authorization relies solely on the opaque invitation token. Existing token-only invitation links remain valid, and links that also carry the non-secret `public_id` resolve through the same `POST /v2/invitations/accept` request with the token. `GET /v2/tables/{table_id}/invitations` by the host lists active invitations in creation order. `DELETE /v2/tables/{table_id}/invitations/{invitation_id}` by the host revokes an invitation permanently.
+`POST /v3/tables/{table_id}/invitations` by the host creates a reusable opaque invitation `token` with an `invitation_id`. The token is represented as a link or QR code. A new invitation link includes the table's immutable `public_id` (for example `A7F2`) so users can correlate a link with its table; that identifier is non-secret, is never derived from the invitation token or any secret token fragment, and never authorizes access. Invitation authorization relies solely on the opaque invitation token. Existing token-only invitation links remain valid, and links that also carry the non-secret `public_id` resolve through the same `POST /v3/invitations/accept` request with the token. `GET /v3/tables/{table_id}/invitations` by the host lists active invitations in creation order. `DELETE /v3/tables/{table_id}/invitations/{invitation_id}` by the host revokes an invitation permanently.
 
-`POST /v2/invitations/accept` with body `{"token":"<invitation-token>"}` by an authenticated principal joins the table:
+`POST /v3/invitations/accept` with body `{"token":"<invitation-token>"}` by an authenticated principal joins the table:
 
 - An unknown or revoked invitation token for an open table returns `404 not_found`.
 - A known invitation token whose table is closed returns `409 conflict` with reason `table_closed`. Closing revokes invitations; `table_closed` takes precedence over revocation for a token that was issued for that table.
-- Accepting again as an existing member is idempotent and returns the current table view, including while a game is active.
-- Adding a new member while a game is active returns `409 conflict` with reason `game_in_progress`: late arrivals cannot sit at the table outside participation, and version 2 does not force entry into an already started game. A future compatible game type may define supported active-game entry explicitly.
-- Otherwise the caller is added as role `member` and the current table view is returned. The new member is included in the next game the host starts.
+- Accepting again as an existing member is idempotent and returns the current table view.
+- Otherwise the caller is added as role `member` and the current table view is returned. Joining is allowed while requests exist; it adds no manual enrollment to existing requests. The new member is not retrospectively added to implicit or explicit recipient lists of existing requests and becomes available for future request composition.
 
-Invitations are reusable until revoked or the table closes; version 2 defines no expiry.
+Invitations are reusable until revoked or the table closes; version 3 defines no expiry.
 
-Membership changes before game start simply change who is seated; the next game start enrolls the current ordinary members.
+`DELETE /v3/tables/{table_id}/members/{participant_id}` removes membership with `204`:
 
-`DELETE /v2/tables/{table_id}/members/{participant_id}` removes membership with `204`:
-
-- A member may remove itself (leave). Ordinary members have no participation toggle; leaving the table is their opt-out.
+- A member may remove itself (leave).
 - The host may remove another member.
 - The host cannot leave or remove itself; that returns `409 conflict` with reason `host_must_close`.
 - A non-host trying to remove another member returns `403 not_host`.
 - Removing a non-member target returns `404 not_found`.
-- Removing or leaving a member who is a player in an active game withdraws that player from the active game and discards any submitted hidden choice without revealing it. When the departure would leave the active game unable to satisfy the game type's minimum participation requirement (for rock-paper-scissors, fewer than two players), the request returns `409 conflict` with reason `active_game_member`.
-- Removing a member when no active game exists, or during a terminal game, is allowed.
+- Membership removal has no active-request participation restriction. Existing requests retain their explicit recipient list as a historical snapshot; the departed participant loses membership access and can no longer read or answer at the table. Previously submitted responses remain persisted and bound to the request and participant and follow the request visibility rules.
 
-## Game sessions
+## Requests
 
-A game session is a game instance within a table. Its generic fields are:
+A request is the generic unit of a question or decision collection at a table. Its recipient-specific view is:
 
-- `game_id`: opaque game identifier.
+- `request_id`: opaque request identifier.
 - `table_id`: owning table identifier.
-- `game_type`: extensible game-type discriminator identifier.
-- `status`: generic session lifecycle status.
-- `you`: requester's `participant_id` and game `role` (`player` or `observer`).
-- `players`: enrolled players in table membership order (the host first when participating, then ordinary table members in table join order), each with at least `participant_id`. Game types add game-specific state through game-specific player and session schemas.
+- `title`: short human-readable title, 1 to 200 characters.
+- `content`: self-contained human-readable prompt or description, 1 to 4000 characters. It must be sufficient for a recipient without profile, game or round knowledge.
+- `fields`: ordered non-empty array of typed input field definitions. Field keys are unique within the request.
+- `recipients`: explicit ordered array of participant identifiers authorized to respond. Entries are returned in table membership order: the host first when included, then ordinary members in join order.
+- `response_visibility`: response visibility mode, `hidden_until_reveal` or `host_visible`.
+- `status`: generic request lifecycle status: `open`, `closed`, `revealed` or `cancelled`.
+- `you`: requester's `participant_id`, `is_recipient` boolean and `responded` boolean.
+- `responses`: array aligned with `recipients`, each entry containing `participant_id`, `responded` boolean and `content` which is a JSON object or `null` according to the response visibility rules. The `content` object contains the same keys as `fields`.
 
-Generic `GameStatus` values are:
+Input field definitions are discriminated by explicit field `type`:
 
-- `active`: started; game-type actions may be submitted according to the game type contract.
-- `completed`: terminal normal completion defined by the game type.
-- `cancelled`: terminal cancellation by the host; reveals no hidden choices or private state.
+- `single_choice`: `{"type":"single_choice","key":"<key>","label":"<label>","options":[{"value":"<value>","label":"<label>"}, ...]}`. Keys and option values match `^[a-z][a-z0-9_]*$` and are at most 64 characters. `label` is a non-empty human-readable string of 1 to 200 characters. An option list contains at least two options with unique values.
+- `free_text`: `{"type":"free_text","key":"<key>","label":"<label>","max_length":<integer>}`. `max_length` is a positive integer bounding the submitted string length.
 
-Game types map their semantics to these generic statuses and must not add RPS-specific fields or statuses to the generic session contract. At most one active game session may exist per table. `TableView.current_game_id` identifies it. Terminal statuses are `completed` and `cancelled`. Repeat play creates a new game session at the same table; the table is not recreated.
+Version 3 defines exactly these two field types. Response content is a JSON object keyed by the field keys. This named typed field model supports a single-choice RPS answer as the simplest case and allows a host-side form such as a character sheet with multiple named fields without the core knowing any game-specific fields or rules. Composite or nested structured field definitions are not defined in version 3; future compatible releases may add field types without changing the existing field meanings or closed/open semantics. Editable persistent character state and document versioning are not assumed.
 
-Generic lifecycle and operations:
+Request status lifecycle:
 
-1. `POST /v2/tables/{table_id}/games` by the host is the single Start game action. Its body is `StartGameRequest` with `game_type` and the explicit boolean `host_participates`. It selects the game type and starts an `active` game in one transition. All ordinary table members are automatically enrolled as players in table membership order; no manual join step exists. The host remains host and is enrolled as a player only when `host_participates` is true and the game type capability permits it. Game type capabilities exposed by `GET /v2/protocol` declare `host_participation` as `optional`, `required` or `prohibited`: `optional` accepts either boolean, `required` requires `true`, `prohibited` requires `false`; a contradictory or missing value returns `400 invalid_request`. An unknown or unsupported `game_type` returns `400 invalid_request`. An existing active game returns `409 conflict` with reason `game_in_progress`. If the game type minimum participation requirement is not satisfied after automatic enrollment, the start fails with `409 conflict` with reason `not_enough_players` and no game is created. The response is `201` with the requester's discriminated active `GameView`.
-2. `POST /v2/tables/{table_id}/games/{game_id}/actions` submits a game-type-specific action. The request body is discriminated by `game_type` and its action semantics, locking and effects are defined by the game-type section. Submission never completes the game unless the game type explicitly defines that transition; for rock-paper-scissors it never completes the game.
-3. `POST /v2/tables/{table_id}/games/{game_id}/cancel` by the host transitions `active` to terminal `cancelled`. Cancelling a terminal game returns `409 conflict` with reason `game_state_invalid`. Cancellation reveals no hidden choices or game-type-specific private state.
-4. `GET /v2/tables/{table_id}/games` by a member lists generic game summaries in creation order without game-type-specific recipient state. `GET /v2/tables/{table_id}/games/{game_id}` returns the recipient-specific discriminated `GameView` for the requester, including for terminal games.
+- `open`: accepts responses from explicit recipients according to the field constraints. Collection closure, reveal and cancellation are available.
+- `closed`: collection is closed; no further responses are accepted. Responses retain their visibility; reveal and cancellation remain available. Closing an already closed request is idempotent.
+- `revealed`: terminal normal completion. Submitted responses are published according to response visibility. Reveal on an already revealed request is idempotent. Collection closure and cancellation are not available.
+- `cancelled`: terminal cancellation. No further responses are accepted and hidden response content is never newly disclosed. Cancel on an already cancelled request is idempotent. Reveal and collection closure are not available.
 
-There are no ordinary-member manual join or separate start operations. Game start is authoritative: ordinary members are players from the start transition without a participation toggle or opt-out while remaining at the table. The explicit `game_type` discriminator selects the game-type-specific `GameView` schema. The contract includes a generic fallback view for unknown future game types containing only generic session fields, so clients can handle future game types safely.
+There is no manual participant enrollment per request and no endpoint to modify a request envelope after creation. Recipients are fixed explicitly at creation. Host-side composition defaults to all ordinary table members plus the host only when the host explicitly participates; the host may address a subset for a particular request. The server performs no implicit enrollment.
 
-## Recipient-specific state and visibility
+Generic operations:
 
-`GameView` is discriminated by `game_type`. Its generic part contains `you` (`participant_id` and `role` of the requester), `players` in table membership order and generic `status`. It has no winner or outcome field. Game-type-specific schemas add game-specific player and session fields and define their visibility rules.
+1. `POST /v3/tables/{table_id}/requests` by the host creates an `open` request and returns `201` with the requester's recipient-specific `RequestView`. The body is `CreateRequestRequest` with `title`, `content`, `fields`, `recipients` and `response_visibility`. `recipients` is a non-empty array of unique current table members and may include or exclude the host. Invalid fields, duplicate keys, duplicate recipient identifiers, non-member recipients or unsupported visibility return `400 invalid_request`. A non-member returns `403 not_a_member`, a non-host member returns `403 not_host`, an unknown table returns `404 not_found` and a closed table returns `409 conflict` with reason `table_closed`. Multiple requests may coexist at one table.
+2. `GET /v3/tables/{table_id}/requests` by a table member returns a `RequestList` of `RequestSummary` entries in creation order, oldest first. The host sees every request at the table; an ordinary member sees only requests in which the caller is an explicit recipient; a non-recipient member sees an empty list. Summaries contain no response content. Closed tables remain readable.
+3. `GET /v3/tables/{table_id}/requests/{request_id}` by a reader returns the requester-specific `RequestView`, including for terminal requests and closed tables. A non-recipient ordinary member returns `403 not_a_recipient`; a non-member returns `403 not_a_member`; an unknown request returns `404 not_found`.
+4. `POST /v3/tables/{table_id}/requests/{request_id}/responses` by an explicit recipient submits the caller's response. The body is `SubmitResponseRequest` with a `content` object. The caller must be an explicit recipient and a current table member; a host who is not a recipient returns `403 not_a_recipient`; a non-member returns `403 not_a_member`. The submitted content must contain exactly the declared field keys with no missing or unknown keys: each `single_choice` value must equal one declared option value and each `free_text` value must be a string of 1 to the declared `max_length` characters. Invalid content returns `400 invalid_request`. Response submission requires an `open` request; any attempt for a `closed`, `revealed` or `cancelled` request, including an identical late retry, returns `409 conflict` with reason `request_state_invalid`. The first accepted response for a recipient is locked for the request. Retrying the identical content while the request is `open` is idempotent and returns `200` with the current `RequestView`. Submitting different content after acceptance returns `409 conflict` with reason `response_locked`. A response is bound to the request and the authenticated participant; it cannot be submitted for another participant. Success returns `200` with the requester-specific `RequestView`.
+5. `POST /v3/tables/{table_id}/requests/{request_id}/close` by the host closes response collection without changing response visibility or disclosing hidden content. An `open` request transitions to `closed`; a `closed` request is idempotent and returns `200`; a `revealed` or `cancelled` request returns `409 conflict` with reason `request_state_invalid`. Success returns `200` with the requester-specific `RequestView`.
+6. `POST /v3/tables/{table_id}/requests/{request_id}/reveal` by the host atomically transitions an `open` or `closed` request to terminal `revealed`, stops collection and publishes submitted responses according to the request response visibility. Revealing an already `revealed` request is idempotent and returns `200`. A `cancelled` request returns `409 conflict` with reason `request_state_invalid`. Reveal checks host table authority regardless of recipient status: a non-host recipient or non-recipient member returns `403 not_host`; a non-member returns `403 not_a_member`. The server records submitted response content and does not compute winners, outcomes, scores or other derived data. Success returns `200` with the requester-specific `RequestView`.
+7. `POST /v3/tables/{table_id}/requests/{request_id}/cancel` by the host transitions an `open` or `closed` request to terminal `cancelled` without disclosing hidden content. Cancelling an already `cancelled` request is idempotent and returns `200`. A `revealed` request returns `409 conflict` with reason `request_state_invalid`. Non-host callers return `403 not_host`; non-members return `403 not_a_member`. Success returns `200` with the requester-specific `RequestView`.
 
-The server filters every response for the authenticated recipient according to the game-type visibility rules. The server must never include another value, choice or state in any response, error, summary or header to a recipient who is not entitled to it. Content may differ per recipient. Atomic transitions defined by a game type commit once so no recipient observes a partial state.
+## Response visibility and recipient-specific state
 
-## Rock-paper-scissors game type
+The server filters every request response for the authenticated recipient. The server must never include another response value or hidden state in any response, summary, error or header to a recipient who is not entitled to it. Content may differ per recipient. Atomic transitions commit once so no reader observes a partial state.
 
-`game_type` value: `rock_paper_scissors`.
+`responded` is visible for every recipient entry to all authorized readers in every request status. Response `content` visibility is:
 
-`RpsGameView` extends the generic game session and `RpsPlayerView` extends the generic player entry with `submitted` and `choice`. The generic `completed` status is the revealed terminal state for rock-paper-scissors. The exposed RPS game type capability is `host_participation: optional`.
+For `hidden_until_reveal`:
 
-- Participation: all ordinary table members are automatically enrolled as players when the host starts the game; there is no maximum player count. The host explicitly chooses `host_participates` at start: `true` enrolls the host as one of the players under the same rules, `false` leaves the host as an observer with host table authority. There is no manual join. A start that produces fewer than two players returns `409 conflict` with reason `not_enough_players`.
-- Action request body: `{"game_type":"rock_paper_scissors","action":"choose","choice":"rock"|"paper"|"scissors"}`. The request uses the explicit `game_type` discriminator.
-- Only a current player in an `active` game may submit an action. A table member who is not a player returns `403 not_a_player`, including the host when the host is an observer. A non-member returns `403 not_a_member`. A non-active game returns `409 game_state_invalid`.
-- The first accepted choice for each player is locked for the game. Resubmitting the same choice is idempotent and returns the current view with `200`. Resubmitting a different choice returns `409 conflict` with reason `choice_locked`.
-- Submission never reveals choices automatically and does not complete the game. All players may submit while the game remains `active` and every choice remains private to its owner and hidden from other recipients.
-- A player may leave the table during an active game only when at least two players would remain; the departing player is withdrawn and any submitted hidden choice is discarded without reveal. With only two players, leaving is rejected with `409 conflict` with reason `active_game_member`; the host may cancel the game to end it.
-- Reveal: `POST /v2/tables/{table_id}/games/{game_id}/reveal` is an RPS-specific host operation. It checks host table authority, not game player role. Only the host may reveal, whether the host is a player or an observer; any non-host table member, whether player or observer, returns `403 not_host`; a non-member returns `403 not_a_member`. It requires the game to be `active` and every current player to have submitted; otherwise it returns `409 conflict` with reason `not_all_submitted` or `game_state_invalid`.
-- Reveal atomically transitions the game from `active` to terminal `completed` in one state transition so all submitted choices become visible to all authorized table members simultaneously, including observers and an observing host. The server records the submitted rock, paper or scissors values. It does not calculate winners, rankings, draws or any other outcome.
-- Rock-paper-scissors is free for hosts and participants, including table provisioning. This protocol defines no payment, sponsorship or advertising fields or endpoints, and deployments must not restrict rock-paper-scissors tables or gameplay through such policies.
+| Request status | `content` visibility |
+| --- | --- |
+| `open` or `closed` | Non-null only on the requester's own entry after the requester submitted; `null` for every other entry, including the host when the host is not the submitter. |
+| `revealed` | Revealed for every submitted response to every authorized reader, including an observing host and recipients who did not respond to other entries. |
+| `cancelled` | Non-null only on the requester's own entry if the requester submitted; `null` for every other entry, including the host for other participants' entries. Cancellation never discloses hidden content. |
 
-Rock-paper-scissors visibility:
+For `host_visible`:
 
-| Game status | `submitted` | `choice` |
-| --- | --- | --- |
-| `active` | visible for all players | non-null only on the requester's own player entry after submission; `null` for every other player entry and for observers |
-| `completed` | `true` for all players | revealed for all players to all authorized table members, including observers |
-| `cancelled` | visible for all players | non-null only on the requester's own player entry if submitted; `null` for other entries and observers |
+| Request status | `content` visibility |
+| --- | --- |
+| `open`, `closed` or `cancelled` | Visible to the host for every submitted response; a non-host recipient sees content only on its own entry after submission; every other entry is `null`. Cancellation does not newly disclose content to recipients who could not already see it. |
+| `revealed` | Revealed for every submitted response to every authorized reader. |
 
-In particular, a player must not learn another player's choice before explicit reveal, including when all players have already submitted. `submitted` may be visible without revealing the choice. Cancellation reveals no hidden choices. Reveal is atomic for all authorized table members: the transition from `active` to `completed` commits once and no recipient observes a partially revealed state. Clients discover the revealed state by fetching the game view; no server push channel is required.
+In particular, a recipient must not learn another recipient's hidden response before explicit reveal, including when every recipient has already submitted. `responded` may be visible without revealing content. Reveal is atomic for all authorized readers: the transition to `revealed` commits once and no reader observes a partially revealed state. Clients discover revealed state by fetching the request view; no server push channel is required. Cancellation reveals no hidden content. Request history, including revealed responses, remains readable by authorized readers after table closure.
+
+## Rock-paper-scissors reference profile
+
+Rock-paper-scissors is a permanent, fully free built-in host-side reference profile. It has no `game_type`, `profile`, `round`, `session` or player discriminator in the wire contract, no dedicated endpoint and no game-specific schema. It is composed from the same generic request API as manually composed questions.
+
+Reference workflow behavior:
+
+- Recipients are selected explicitly by the host-side workflow from current ordinary table members, defaulting to ordinary members and optionally addressing a subset, with a minimum of two explicit recipients. The host explicitly chooses whether to participate: when participating the host is included in the explicit recipient list and answers under identical rules; when observing the host is not a recipient and retains host authority.
+- The request carries self-contained title and content and a single `single_choice` field with options `rock`, `paper` and `scissors` (or equivalent human-readable labels). It uses `response_visibility: hidden_until_reveal`.
+- Only explicit recipients may submit. The first accepted choice is locked; an identical retry while open is idempotent and a different choice returns `409 conflict` with reason `response_locked`. Submission never reveals choices automatically.
+- Choices remain hidden from every other recipient, including the host, until explicit reveal. Reveal is host-only and atomic, requires host table authority regardless of host recipient status, transitions the request to `revealed`, and shows every submitted choice to all authorized readers. The server does not calculate winners or outcomes.
+- Repeated play uses a new generic request at the same table; no game restart or table recreation is required. All requests and choices remain associated with their own request identifiers without cross-request leakage.
+- Rock-paper-scissors is free for hosts and participants, including table provisioning. This protocol defines no payment, sponsorship or advertising fields or endpoints, and deployments must not restrict rock-paper-scissors tables or requests through such policies.
 
 ## Errors
 
@@ -179,7 +189,7 @@ Error responses use:
     "code": "conflict",
     "message": "Human-readable diagnostic",
     "details": {
-      "reason": "choice_locked"
+      "reason": "response_locked"
     }
   }
 }
@@ -193,12 +203,12 @@ Known error codes:
 
 | HTTP | `error.code` | Meaning |
 | --- | --- | --- |
-| 400 | `invalid_request` | Malformed JSON, schema violation, unsupported or invalid value or action. |
+| 400 | `invalid_request` | Malformed JSON, schema violation, unsupported or invalid field, recipient or response value. |
 | 401 | `unauthenticated` | Missing, invalid or expired bearer token. |
 | 403 | `not_a_member` | Authenticated principal is not a member of the table. |
 | 403 | `not_host` | Host-only operation requested by a non-host member. |
-| 403 | `not_a_player` | Game action requested by a table member who is not a player in that game. |
-| 404 | `not_found` | Unknown table, game, invitation, member or invitation token. |
+| 403 | `not_a_recipient` | Request addressed by a table member who is not an authorized recipient or reader, or response attempted by a non-recipient. |
+| 404 | `not_found` | Unknown table, request, invitation, member or invitation token. |
 | 409 | `conflict` | Request conflicts with current state; `error.details.reason` is required. |
 
 Known conflict reasons (`error.details.reason`):
@@ -206,59 +216,61 @@ Known conflict reasons (`error.details.reason`):
 | Reason | Meaning |
 | --- | --- |
 | `table_closed` | Mutation attempted on a closed table. |
-| `game_in_progress` | Game start attempted while an active game exists, or new table membership attempted while a game is active. |
-| `game_state_invalid` | Operation is not valid for the current game status. |
-| `not_enough_players` | Game start attempted before the game type minimum participation requirement is met. |
-| `not_all_submitted` | Reveal attempted before every current player has submitted. |
-| `choice_locked` | Player attempted to change an already accepted choice. |
-| `active_game_member` | Member removal or leave attempted while the member is a player in an active game and departure would violate the game type participation rules. |
+| `request_state_invalid` | Operation is not valid for the current request status, including a response attempt or late retry after collection closure, reveal or cancellation. |
+| `response_locked` | Recipient attempted to change an already accepted response. |
 | `host_must_close` | Host attempted to leave or remove itself instead of closing the table. |
 
-Error responses must not disclose state or hidden choices to recipients not authorized to observe them.
+Error responses must not disclose response content or hidden state to recipients not authorized to observe them.
 
 ## Compatibility and version pinning
 
-`GET /v2/protocol` is unauthenticated and returns:
+`GET /v3/protocol` is unauthenticated and returns:
 
 ```json
 {
-  "wire_version": 2,
-  "contract_version": "2.0.0",
-  "game_types": [
-    {
-      "game_type": "rock_paper_scissors",
-      "host_participation": "optional"
-    }
+  "wire_version": 3,
+  "contract_version": "3.0.0",
+  "field_types": [
+    "single_choice",
+    "free_text"
+  ],
+  "response_visibilities": [
+    "hidden_until_reveal",
+    "host_visible"
   ]
 }
 ```
 
-- `wire_version` is the integer major version of this protocol and matches the `/v2` path. A client must verify that the server supports the wire major it implements and fail closed otherwise.
+- `wire_version` is the integer major version of this protocol and matches the `/v3` path. A client must verify that the server supports the wire major it implements and fail closed otherwise.
 - `contract_version` is a SemVer string identifying the contract release implemented by the server. Clients do not need to match it exactly.
-- `game_types` lists supported game types with exposed capabilities. `host_participation` is `optional`, `required` or `prohibited`; clients keep an explicit Participate as a player control visible in all three states (optional editable, required checked and disabled, prohibited unchecked and disabled) and server-side validation enforces the capability. Clients must tolerate additional game types and capability fields in future compatible releases.
+- `field_types` lists the typed input field discriminators supported by the server. Clients must tolerate additional field types in future compatible releases and handle unknown types safely without misinterpreting known fields.
+- `response_visibilities` lists supported response visibility modes. Clients must tolerate additional modes in future compatible releases and fail closed for an unknown visibility mode rather than guessing disclosure behavior.
 
-Wire version 2 replaces organizer terminology with host terminology in roles and wire identifiers (`host`, `host_id`, `host_participates`, `host_participation`, `not_host`, `host_must_close`). This rename is part of the breaking v2.0.0 release; v1 remains unchanged at `/v1`. Server persistence must migrate or map previously persisted organizer role and field identifiers before serving v2 state.
+Compatibility rules within wire major version 3:
 
-Compatibility rules within wire major version 2:
-
-- Contract releases are backward compatible within the major version: additive response fields (existing clients ignore unknown fields), new endpoints, new game types, new actions and new error codes or conflict reasons may be added.
-- Existing field meanings, required fields, HTTP statuses, error codes, conflict reasons, player-count minimum and rock-paper-scissors visibility and reveal semantics do not change. Additive table response fields such as `name` and `public_id` extend `TableView` without changing existing fields; existing clients that ignore unknown fields remain compatible.
-- Adding a game type extends the `game_type` discriminator mapping and adds game-specific schemas and actions; it must not change table semantics, existing rock-paper-scissors semantics or add mandatory game-type-specific fields to generic session and player schemas.
+- Contract releases are backward compatible within the major version: additive response fields (existing clients ignore unknown fields), new endpoints, new input field types, new response visibility modes and new error codes or conflict reasons may be added.
+- Existing field meanings, required fields, HTTP statuses, error codes, conflict reasons, collection closure semantics, reveal semantics, cancellation-without-disclosure semantics and the `hidden_until_reveal` and `host_visible` visibility rules do not change. Additive table response fields extend `TableView` without changing existing fields; existing clients that ignore unknown fields remain compatible.
+- Adding an input field type extends the field type discriminator set without adding mandatory game-specific or profile-specific fields to generic table or request schemas and without changing existing single-choice or free-text semantics.
 - Error code and conflict reason identifiers are open extensible sets accepted by the schemas; clients must handle unknown codes and reasons safely using HTTP status and known semantics.
-- Clients and servers ignore unknown object fields and treat unknown error codes, conflict reasons and future game types safely without corrupting known behavior. Unknown future game types validate against the generic fallback game view containing only generic session fields.
-- Breaking changes require a new wire major version (`/v3`) and a new contract major release.
+- Clients and servers ignore unknown object fields and treat unknown error codes, conflict reasons and future field types safely without corrupting known behavior. An unknown request field type must not be silently interpreted as a known type.
+- Breaking changes require a new wire major version (`/v4`) and a new contract major release.
+
+## Migration from wire version 2
+
+Wire version 3 is a breaking major release. It does not silently redefine version 2. Version 1 and version 2 remain unchanged in their prior contract releases and paths (`/v1`, `/v2`). Implementations migrating to v3 must map or migrate persisted game sessions to generic requests and responses before serving v3 state; game-specific fields become generic named request fields and responses. The v2 `game_type`, player, round and session concepts are not carried into v3 wire schemas. The rock-paper-scissors host workflow becomes a host-side profile over generic requests while preserving explicit host participation, automatic inclusion of ordinary members by default, minimum two recipients, hidden choices until explicit host reveal and no computed winners. Existing v2 implementation tickets for game-specific core endpoints are superseded by this direction.
 
 The contract repository publishes version tags and GitHub Releases through the existing semantic release workflow. Server and client consumers pin an exact contract release independently; they coordinate through the wire major version and do not need to consume the same contract patch or minor release.
 
 ## Executable validation fixtures
 
-Fixtures are JSON data consumed by [`../scripts/validate_fixtures.py`](../scripts/validate_fixtures.py), which validates every request and response payload against the OpenAPI component schemas, verifies the table/game-session/game-type schema separation and open error compatibility, and checks protocol invariants:
+Fixtures are JSON data consumed by [`../scripts/validate_fixtures.py`](../scripts/validate_fixtures.py), which validates every request and response payload against the OpenAPI component schemas, verifies the table/request schema separation and open error compatibility, and checks protocol invariants:
 
-- [`../fixtures/rps_lifecycle.json`](../fixtures/rps_lifecycle.json): table creation, invitation, automatic enrollment of all ordinary members on game start, host-as-player and host-as-observer start cases, hidden-choice checks for players and observers, all players submitted without reveal, rejection of unauthorized reveal, atomic explicit host reveal to all members, reconnection via repeated state fetch and repeat play at the same table.
-- [`../fixtures/membership_and_errors.json`](../fixtures/membership_and_errors.json): invitation revocation, membership leave and removal before launch and during an active game including late-arrival rejection and minimum-player departure rejection, host participation validation, minimum player requirement, invalid input, unsupported game type and unknown resources.
-- [`../fixtures/rps_host_authority.json`](../fixtures/rps_host_authority.json): host table authority independent of game role, including host-as-observer rejection of player actions and host-as-observer atomic reveal.
+- [`../fixtures/rps_reference_workflow.json`](../fixtures/rps_reference_workflow.json): permanent rock-paper-scissors host-side reference profile over generic requests covering table creation, invitation, joining, minimum two recipients, explicit host participation as recipient and as observer, hidden choices for recipients and non-recipient host, all recipients submitted without reveal, rejection of unauthorized response and reveal, atomic explicit host reveal, reconnect, repeat consecutive requests at the same table and no cross-request leakage.
+- [`../fixtures/manual_requests.json`](../fixtures/manual_requests.json): manually composed single-choice and free-text requests, idempotent response retry, locked response rejection, stale late retry rejection, collection closure separate from reveal, cancellation without disclosure, host as recipient under identical rules, host as non-recipient observer, unauthorized response and reveal rejection, reconnect and table closure.
+- [`../fixtures/character_sheet_form.json`](../fixtures/character_sheet_form.json): named typed fields composing a structured character-sheet-like form without game-specific core knowledge, host-visible response retrieval without manual reconciliation, reconnection, multiple named fields and explicit distinction from editable persistent state or versioning.
+- [`../fixtures/membership_and_errors.json`](../fixtures/membership_and_errors.json): invitation revocation, membership leave and removal, invalid input, invalid recipients, unsupported field type, unknown resources, authentication errors and table closure.
 - [`../fixtures/table_naming.json`](../fixtures/table_naming.json): default table name, host-only rename, validation errors, idempotent rename, unchanged public identifier, duplicate names, preserved name after close and `table_closed` rejection.
-- [`../fixtures/table_listing.json`](../fixtures/table_listing.json): authenticated `GET /v2/tables` for host, member and unrelated users, creation-order listing, empty list, authentication error, leave and close exclusion and table isolation.
+- [`../fixtures/table_listing.json`](../fixtures/table_listing.json): authenticated `GET /v3/tables` for host, member and unrelated users, creation-order listing, empty list, authentication error, leave and close exclusion and table isolation.
 
 Run the validation script from the repository root:
 
@@ -266,4 +278,4 @@ Run the validation script from the repository root:
 python3 scripts/validate_fixtures.py
 ```
 
-The script exits non-zero if schemas, fixture payloads, structural layer separation, unknown-error compatibility, table naming or listing behavior, automatic enrollment, host participation cases, membership lifecycle during active games, hidden-choice visibility, reveal rules, reconnect, repeat play or required coverage checks fail.
+The script exits non-zero if schemas, fixture payloads, structural separation, unknown-error compatibility, table naming or listing behavior, request lifecycle, visibility rules, host participation cases, atomic reveal, cancellation without disclosure, reconnect, consecutive requests, cross-request leakage, late retry or required coverage checks fail.

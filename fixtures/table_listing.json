@@ -1,7 +1,7 @@
 {
   "fixture_version": 1,
   "kind": "scenario",
-  "description": "Authenticated My tables listing for host, auto-enrolled members and unrelated users, deterministic creation order, empty list, active-game listing, leave and close exclusion and table isolation.",
+  "description": "Authenticated My tables listing for host, members and unrelated users, deterministic creation order, empty list, open-request listing stability, leave and close exclusion and table isolation.",
   "actors": {
     "host": {
       "participant_id": "pt-host",
@@ -26,7 +26,7 @@
       "actor": null,
       "request": {
         "method": "GET",
-        "path": "/v2/tables"
+        "path": "/v3/tables"
       },
       "expect": {
         "status": 401,
@@ -44,7 +44,7 @@
       "actor": "host",
       "request": {
         "method": "GET",
-        "path": "/v2/tables"
+        "path": "/v3/tables"
       },
       "expect": {
         "status": 200,
@@ -59,7 +59,7 @@
       "actor": "dave",
       "request": {
         "method": "GET",
-        "path": "/v2/tables"
+        "path": "/v3/tables"
       },
       "expect": {
         "status": 200,
@@ -74,7 +74,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables"
+        "path": "/v3/tables"
       },
       "expect": {
         "status": 201,
@@ -90,8 +90,7 @@
               "participant_id": "pt-host",
               "role": "host"
             }
-          ],
-          "current_game_id": null
+          ]
         }
       }
     },
@@ -100,7 +99,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables"
+        "path": "/v3/tables"
       },
       "expect": {
         "status": 201,
@@ -116,8 +115,7 @@
               "participant_id": "pt-host",
               "role": "host"
             }
-          ],
-          "current_game_id": null
+          ]
         }
       }
     },
@@ -126,7 +124,7 @@
       "actor": "host",
       "request": {
         "method": "GET",
-        "path": "/v2/tables"
+        "path": "/v3/tables"
       },
       "expect": {
         "status": 200,
@@ -144,8 +142,7 @@
                   "participant_id": "pt-host",
                   "role": "host"
                 }
-              ],
-              "current_game_id": null
+              ]
             },
             {
               "table_id": "tbl-list-2",
@@ -158,8 +155,7 @@
                   "participant_id": "pt-host",
                   "role": "host"
                 }
-              ],
-              "current_game_id": null
+              ]
             }
           ]
         }
@@ -170,7 +166,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-list/invitations"
+        "path": "/v3/tables/tbl-list/invitations"
       },
       "expect": {
         "status": 201,
@@ -187,7 +183,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v2/invitations/accept",
+        "path": "/v3/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-list"
@@ -211,8 +207,7 @@
               "participant_id": "pt-alice",
               "role": "member"
             }
-          ],
-          "current_game_id": null
+          ]
         }
       }
     },
@@ -221,7 +216,7 @@
       "actor": "bob",
       "request": {
         "method": "POST",
-        "path": "/v2/invitations/accept",
+        "path": "/v3/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-list"
@@ -249,17 +244,16 @@
               "participant_id": "pt-bob",
               "role": "member"
             }
-          ],
-          "current_game_id": null
+          ]
         }
       }
     },
     {
-      "name": "member lists only their table",
+      "name": "member alice lists only their table",
       "actor": "alice",
       "request": {
         "method": "GET",
-        "path": "/v2/tables"
+        "path": "/v3/tables"
       },
       "expect": {
         "status": 200,
@@ -285,19 +279,18 @@
                   "participant_id": "pt-bob",
                   "role": "member"
                 }
-              ],
-              "current_game_id": null
+              ]
             }
           ]
         }
       }
     },
     {
-      "name": "member bob lists their table",
+      "name": "member bob lists only their table",
       "actor": "bob",
       "request": {
         "method": "GET",
-        "path": "/v2/tables"
+        "path": "/v3/tables"
       },
       "expect": {
         "status": 200,
@@ -323,8 +316,7 @@
                   "participant_id": "pt-bob",
                   "role": "member"
                 }
-              ],
-              "current_game_id": null
+              ]
             }
           ]
         }
@@ -335,7 +327,7 @@
       "actor": "dave",
       "request": {
         "method": "GET",
-        "path": "/v2/tables"
+        "path": "/v3/tables"
       },
       "expect": {
         "status": 200,
@@ -346,50 +338,96 @@
       }
     },
     {
-      "name": "host starts game and remains observer",
+      "name": "host creates request at first table",
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-list/games",
-        "body_schema": "StartGameRequest",
+        "path": "/v3/tables/tbl-list/requests",
+        "body_schema": "CreateRequestRequest",
         "body": {
-          "game_type": "rock_paper_scissors",
-          "host_participates": false
+          "title": "Attendance",
+          "content": "Will you attend?",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "answer",
+              "label": "Attendance",
+              "options": [
+                {
+                  "value": "yes",
+                  "label": "Yes"
+                },
+                {
+                  "value": "no",
+                  "label": "No"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "hidden_until_reveal"
         }
       },
       "expect": {
         "status": 201,
-        "schema": "GameView",
+        "schema": "RequestView",
         "body": {
-          "game_id": "game-list",
+          "request_id": "req-list",
           "table_id": "tbl-list",
-          "game_type": "rock_paper_scissors",
-          "status": "active",
+          "title": "Attendance",
+          "content": "Will you attend?",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "answer",
+              "label": "Attendance",
+              "options": [
+                {
+                  "value": "yes",
+                  "label": "Yes"
+                },
+                {
+                  "value": "no",
+                  "label": "No"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "open",
           "you": {
             "participant_id": "pt-host",
-            "role": "observer"
+            "is_recipient": false,
+            "responded": false
           },
-          "players": [
+          "responses": [
             {
               "participant_id": "pt-alice",
-              "submitted": false,
-              "choice": null
+              "responded": false,
+              "content": null
             },
             {
               "participant_id": "pt-bob",
-              "submitted": false,
-              "choice": null
+              "responded": false,
+              "content": null
             }
           ]
         }
       }
     },
     {
-      "name": "observing host still lists host table",
+      "name": "host still lists both tables while request is open",
       "actor": "host",
       "request": {
         "method": "GET",
-        "path": "/v2/tables"
+        "path": "/v3/tables"
       },
       "expect": {
         "status": 200,
@@ -415,8 +453,7 @@
                   "participant_id": "pt-bob",
                   "role": "member"
                 }
-              ],
-              "current_game_id": "game-list"
+              ]
             },
             {
               "table_id": "tbl-list-2",
@@ -429,91 +466,18 @@
                   "participant_id": "pt-host",
                   "role": "host"
                 }
-              ],
-              "current_game_id": null
+              ]
             }
           ]
         }
       }
     },
     {
-      "name": "member lists table with active game",
-      "actor": "alice",
-      "request": {
-        "method": "GET",
-        "path": "/v2/tables"
-      },
-      "expect": {
-        "status": 200,
-        "schema": "TableList",
-        "body": {
-          "tables": [
-            {
-              "table_id": "tbl-list",
-              "name": "Table",
-              "public_id": "C3D4",
-              "status": "open",
-              "host_id": "pt-host",
-              "members": [
-                {
-                  "participant_id": "pt-host",
-                  "role": "host"
-                },
-                {
-                  "participant_id": "pt-alice",
-                  "role": "member"
-                },
-                {
-                  "participant_id": "pt-bob",
-                  "role": "member"
-                }
-              ],
-              "current_game_id": "game-list"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "host cancels game before member leaves",
-      "actor": "host",
-      "request": {
-        "method": "POST",
-        "path": "/v2/tables/tbl-list/games/game-list/cancel"
-      },
-      "expect": {
-        "status": 200,
-        "schema": "GameView",
-        "body": {
-          "game_id": "game-list",
-          "table_id": "tbl-list",
-          "game_type": "rock_paper_scissors",
-          "status": "cancelled",
-          "you": {
-            "participant_id": "pt-host",
-            "role": "observer"
-          },
-          "players": [
-            {
-              "participant_id": "pt-alice",
-              "submitted": false,
-              "choice": null
-            },
-            {
-              "participant_id": "pt-bob",
-              "submitted": false,
-              "choice": null
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "alice leaves table after cancellation",
+      "name": "alice leaves table",
       "actor": "alice",
       "request": {
         "method": "DELETE",
-        "path": "/v2/tables/tbl-list/members/pt-alice"
+        "path": "/v3/tables/tbl-list/members/pt-alice"
       },
       "expect": {
         "status": 204
@@ -524,7 +488,7 @@
       "actor": "alice",
       "request": {
         "method": "GET",
-        "path": "/v2/tables"
+        "path": "/v3/tables"
       },
       "expect": {
         "status": 200,
@@ -539,7 +503,7 @@
       "actor": "bob",
       "request": {
         "method": "GET",
-        "path": "/v2/tables"
+        "path": "/v3/tables"
       },
       "expect": {
         "status": 200,
@@ -561,8 +525,7 @@
                   "participant_id": "pt-bob",
                   "role": "member"
                 }
-              ],
-              "current_game_id": null
+              ]
             }
           ]
         }
@@ -573,7 +536,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v2/tables/tbl-list/close"
+        "path": "/v3/tables/tbl-list/close"
       },
       "expect": {
         "status": 200,
@@ -593,8 +556,7 @@
               "participant_id": "pt-bob",
               "role": "member"
             }
-          ],
-          "current_game_id": null
+          ]
         }
       }
     },
@@ -603,7 +565,7 @@
       "actor": "host",
       "request": {
         "method": "GET",
-        "path": "/v2/tables"
+        "path": "/v3/tables"
       },
       "expect": {
         "status": 200,
@@ -621,8 +583,7 @@
                   "participant_id": "pt-host",
                   "role": "host"
                 }
-              ],
-              "current_game_id": null
+              ]
             }
           ]
         }
@@ -633,7 +594,7 @@
       "actor": "bob",
       "request": {
         "method": "GET",
-        "path": "/v2/tables"
+        "path": "/v3/tables"
       },
       "expect": {
         "status": 200,

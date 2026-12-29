@@ -1,0 +1,1811 @@
+{
+  "fixture_version": 1,
+  "kind": "scenario",
+  "description": "Manual generic single-choice and free-text requests, explicit recipient authorization, host as recipient and non-recipient, idempotent retry, locked response, invalid response rejection, collection closure separate from reveal, late retry rejection, cancellation without disclosure, request listing and table closure cancelling open requests.",
+  "actors": {
+    "host": {
+      "participant_id": "pt-host",
+      "token": "tok-host"
+    },
+    "alice": {
+      "participant_id": "pt-alice",
+      "token": "tok-alice"
+    },
+    "bob": {
+      "participant_id": "pt-bob",
+      "token": "tok-bob"
+    },
+    "carol": {
+      "participant_id": "pt-carol",
+      "token": "tok-carol"
+    },
+    "dave": {
+      "participant_id": "pt-dave",
+      "token": "tok-dave"
+    }
+  },
+  "steps": [
+    {
+      "name": "host creates table",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables"
+      },
+      "expect": {
+        "status": 201,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-1",
+          "name": "Table",
+          "public_id": "B8C3",
+          "status": "open",
+          "host_id": "pt-host",
+          "members": [
+            {
+              "participant_id": "pt-host",
+              "role": "host"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "host creates invitation",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/invitations"
+      },
+      "expect": {
+        "status": 201,
+        "schema": "Invitation",
+        "body": {
+          "invitation_id": "inv-1",
+          "table_id": "tbl-1",
+          "token": "invite-token-1"
+        }
+      }
+    },
+    {
+      "name": "alice accepts invitation",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v3/invitations/accept",
+        "body_schema": "AcceptInvitationRequest",
+        "body": {
+          "token": "invite-token-1"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-1",
+          "name": "Table",
+          "public_id": "B8C3",
+          "status": "open",
+          "host_id": "pt-host",
+          "members": [
+            {
+              "participant_id": "pt-host",
+              "role": "host"
+            },
+            {
+              "participant_id": "pt-alice",
+              "role": "member"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "bob accepts invitation",
+      "actor": "bob",
+      "request": {
+        "method": "POST",
+        "path": "/v3/invitations/accept",
+        "body_schema": "AcceptInvitationRequest",
+        "body": {
+          "token": "invite-token-1"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-1",
+          "name": "Table",
+          "public_id": "B8C3",
+          "status": "open",
+          "host_id": "pt-host",
+          "members": [
+            {
+              "participant_id": "pt-host",
+              "role": "host"
+            },
+            {
+              "participant_id": "pt-alice",
+              "role": "member"
+            },
+            {
+              "participant_id": "pt-bob",
+              "role": "member"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "carol accepts invitation",
+      "actor": "carol",
+      "request": {
+        "method": "POST",
+        "path": "/v3/invitations/accept",
+        "body_schema": "AcceptInvitationRequest",
+        "body": {
+          "token": "invite-token-1"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-1",
+          "name": "Table",
+          "public_id": "B8C3",
+          "status": "open",
+          "host_id": "pt-host",
+          "members": [
+            {
+              "participant_id": "pt-host",
+              "role": "host"
+            },
+            {
+              "participant_id": "pt-alice",
+              "role": "member"
+            },
+            {
+              "participant_id": "pt-bob",
+              "role": "member"
+            },
+            {
+              "participant_id": "pt-carol",
+              "role": "member"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "host creates manual single-choice and free-text request for a subset",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests",
+        "body_schema": "CreateRequestRequest",
+        "body": {
+          "title": "Dinner choice",
+          "content": "Choose dinner and add a dietary note.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "main",
+              "label": "Main dish",
+              "options": [
+                {
+                  "value": "pasta",
+                  "label": "Pasta"
+                },
+                {
+                  "value": "curry",
+                  "label": "Curry"
+                }
+              ]
+            },
+            {
+              "type": "free_text",
+              "key": "note",
+              "label": "Dietary note",
+              "max_length": 100
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "hidden_until_reveal"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-manual-1",
+          "table_id": "tbl-1",
+          "title": "Dinner choice",
+          "content": "Choose dinner and add a dietary note.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "main",
+              "label": "Main dish",
+              "options": [
+                {
+                  "value": "pasta",
+                  "label": "Pasta"
+                },
+                {
+                  "value": "curry",
+                  "label": "Curry"
+                }
+              ]
+            },
+            {
+              "type": "free_text",
+              "key": "note",
+              "label": "Dietary note",
+              "max_length": 100
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-host",
+            "is_recipient": false,
+            "responded": false
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": false,
+              "content": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": false,
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "non-recipient table member cannot read request",
+      "actor": "carol",
+      "request": {
+        "method": "GET",
+        "path": "/v3/tables/tbl-1/requests/req-manual-1"
+      },
+      "expect": {
+        "status": 403,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "not_a_recipient",
+            "message": "Requester is not an explicit recipient of this request."
+          }
+        }
+      }
+    },
+    {
+      "name": "non-recipient host cannot submit response",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-manual-1/responses",
+        "body_schema": "SubmitResponseRequest",
+        "body": {
+          "content": {
+            "main": "pasta",
+            "note": "No nuts"
+          }
+        }
+      },
+      "expect": {
+        "status": 403,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "not_a_recipient",
+            "message": "Requester is not an explicit recipient of this request."
+          }
+        }
+      }
+    },
+    {
+      "name": "alice submits valid manual response",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-manual-1/responses",
+        "body_schema": "SubmitResponseRequest",
+        "body": {
+          "content": {
+            "main": "pasta",
+            "note": "No nuts"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-manual-1",
+          "table_id": "tbl-1",
+          "title": "Dinner choice",
+          "content": "Choose dinner and add a dietary note.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "main",
+              "label": "Main dish",
+              "options": [
+                {
+                  "value": "pasta",
+                  "label": "Pasta"
+                },
+                {
+                  "value": "curry",
+                  "label": "Curry"
+                }
+              ]
+            },
+            {
+              "type": "free_text",
+              "key": "note",
+              "label": "Dietary note",
+              "max_length": 100
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-alice",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": {
+                "main": "pasta",
+                "note": "No nuts"
+              }
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": false,
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "alice idempotently retries the same response while open",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-manual-1/responses",
+        "body_schema": "SubmitResponseRequest",
+        "body": {
+          "content": {
+            "main": "pasta",
+            "note": "No nuts"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-manual-1",
+          "table_id": "tbl-1",
+          "title": "Dinner choice",
+          "content": "Choose dinner and add a dietary note.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "main",
+              "label": "Main dish",
+              "options": [
+                {
+                  "value": "pasta",
+                  "label": "Pasta"
+                },
+                {
+                  "value": "curry",
+                  "label": "Curry"
+                }
+              ]
+            },
+            {
+              "type": "free_text",
+              "key": "note",
+              "label": "Dietary note",
+              "max_length": 100
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-alice",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": {
+                "main": "pasta",
+                "note": "No nuts"
+              }
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": false,
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "changing an already accepted response is locked",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-manual-1/responses",
+        "body_schema": "SubmitResponseRequest",
+        "body": {
+          "content": {
+            "main": "curry",
+            "note": "No nuts"
+          }
+        }
+      },
+      "expect": {
+        "status": 409,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "conflict",
+            "message": "The accepted response is already locked.",
+            "details": {
+              "reason": "response_locked"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "response missing a declared field is rejected",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-manual-1/responses",
+        "body_schema": "SubmitResponseRequest",
+        "body": {
+          "content": {
+            "main": "pasta"
+          }
+        }
+      },
+      "expect": {
+        "status": 400,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "invalid_request",
+            "message": "Response content must match the declared fields."
+          }
+        }
+      }
+    },
+    {
+      "name": "response with invalid single-choice value is rejected",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-manual-1/responses",
+        "body_schema": "SubmitResponseRequest",
+        "body": {
+          "content": {
+            "main": "sushi",
+            "note": "No nuts"
+          }
+        }
+      },
+      "expect": {
+        "status": 400,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "invalid_request",
+            "message": "Response content must match the declared fields."
+          }
+        }
+      }
+    },
+    {
+      "name": "non-member cannot submit response",
+      "actor": "dave",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-manual-1/responses",
+        "body_schema": "SubmitResponseRequest",
+        "body": {
+          "content": {
+            "main": "pasta",
+            "note": "No nuts"
+          }
+        }
+      },
+      "expect": {
+        "status": 403,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "not_a_member",
+            "message": "Requester is not a member of this table."
+          }
+        }
+      }
+    },
+    {
+      "name": "bob submits valid manual response",
+      "actor": "bob",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-manual-1/responses",
+        "body_schema": "SubmitResponseRequest",
+        "body": {
+          "content": {
+            "main": "curry",
+            "note": "Mild"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-manual-1",
+          "table_id": "tbl-1",
+          "title": "Dinner choice",
+          "content": "Choose dinner and add a dietary note.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "main",
+              "label": "Main dish",
+              "options": [
+                {
+                  "value": "pasta",
+                  "label": "Pasta"
+                },
+                {
+                  "value": "curry",
+                  "label": "Curry"
+                }
+              ]
+            },
+            {
+              "type": "free_text",
+              "key": "note",
+              "label": "Dietary note",
+              "max_length": 100
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-bob",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": {
+                "main": "curry",
+                "note": "Mild"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "host reads all responded without hidden content before reveal",
+      "actor": "host",
+      "request": {
+        "method": "GET",
+        "path": "/v3/tables/tbl-1/requests/req-manual-1"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-manual-1",
+          "table_id": "tbl-1",
+          "title": "Dinner choice",
+          "content": "Choose dinner and add a dietary note.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "main",
+              "label": "Main dish",
+              "options": [
+                {
+                  "value": "pasta",
+                  "label": "Pasta"
+                },
+                {
+                  "value": "curry",
+                  "label": "Curry"
+                }
+              ]
+            },
+            {
+              "type": "free_text",
+              "key": "note",
+              "label": "Dietary note",
+              "max_length": 100
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-host",
+            "is_recipient": false,
+            "responded": false
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "host lists manual requests readable by host",
+      "actor": "host",
+      "request": {
+        "method": "GET",
+        "path": "/v3/tables/tbl-1/requests"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestList",
+        "body": {
+          "requests": [
+            {
+              "request_id": "req-manual-1",
+              "table_id": "tbl-1",
+              "title": "Dinner choice",
+              "status": "open",
+              "response_visibility": "hidden_until_reveal",
+              "recipient_ids": [
+                "pt-alice",
+                "pt-bob"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "non-recipient member sees empty readable request list",
+      "actor": "carol",
+      "request": {
+        "method": "GET",
+        "path": "/v3/tables/tbl-1/requests"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestList",
+        "body": {
+          "requests": []
+        }
+      }
+    },
+    {
+      "name": "recipient lists manual request",
+      "actor": "alice",
+      "request": {
+        "method": "GET",
+        "path": "/v3/tables/tbl-1/requests"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestList",
+        "body": {
+          "requests": [
+            {
+              "request_id": "req-manual-1",
+              "table_id": "tbl-1",
+              "title": "Dinner choice",
+              "status": "open",
+              "response_visibility": "hidden_until_reveal",
+              "recipient_ids": [
+                "pt-alice",
+                "pt-bob"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "host closes collection without revealing responses",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-manual-1/close"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-manual-1",
+          "table_id": "tbl-1",
+          "title": "Dinner choice",
+          "content": "Choose dinner and add a dietary note.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "main",
+              "label": "Main dish",
+              "options": [
+                {
+                  "value": "pasta",
+                  "label": "Pasta"
+                },
+                {
+                  "value": "curry",
+                  "label": "Curry"
+                }
+              ]
+            },
+            {
+              "type": "free_text",
+              "key": "note",
+              "label": "Dietary note",
+              "max_length": 100
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "closed",
+          "you": {
+            "participant_id": "pt-host",
+            "is_recipient": false,
+            "responded": false
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "closing collection is idempotent",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-manual-1/close"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-manual-1",
+          "table_id": "tbl-1",
+          "title": "Dinner choice",
+          "content": "Choose dinner and add a dietary note.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "main",
+              "label": "Main dish",
+              "options": [
+                {
+                  "value": "pasta",
+                  "label": "Pasta"
+                },
+                {
+                  "value": "curry",
+                  "label": "Curry"
+                }
+              ]
+            },
+            {
+              "type": "free_text",
+              "key": "note",
+              "label": "Dietary note",
+              "max_length": 100
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "closed",
+          "you": {
+            "participant_id": "pt-host",
+            "is_recipient": false,
+            "responded": false
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "late identical retry after collection closure is rejected as stale",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-manual-1/responses",
+        "body_schema": "SubmitResponseRequest",
+        "body": {
+          "content": {
+            "main": "pasta",
+            "note": "No nuts"
+          }
+        }
+      },
+      "expect": {
+        "status": 409,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "conflict",
+            "message": "The request is not open for responses.",
+            "details": {
+              "reason": "request_state_invalid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "recipient cannot reveal manual request",
+      "actor": "bob",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-manual-1/reveal"
+      },
+      "expect": {
+        "status": 403,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "not_host",
+            "message": "Only the table host may perform this operation."
+          }
+        }
+      }
+    },
+    {
+      "name": "host reveals closed manual request",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-manual-1/reveal"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-manual-1",
+          "table_id": "tbl-1",
+          "title": "Dinner choice",
+          "content": "Choose dinner and add a dietary note.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "main",
+              "label": "Main dish",
+              "options": [
+                {
+                  "value": "pasta",
+                  "label": "Pasta"
+                },
+                {
+                  "value": "curry",
+                  "label": "Curry"
+                }
+              ]
+            },
+            {
+              "type": "free_text",
+              "key": "note",
+              "label": "Dietary note",
+              "max_length": 100
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "revealed",
+          "you": {
+            "participant_id": "pt-host",
+            "is_recipient": false,
+            "responded": false
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": {
+                "main": "pasta",
+                "note": "No nuts"
+              }
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": {
+                "main": "curry",
+                "note": "Mild"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "recipient sees revealed manual responses",
+      "actor": "bob",
+      "request": {
+        "method": "GET",
+        "path": "/v3/tables/tbl-1/requests/req-manual-1"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-manual-1",
+          "table_id": "tbl-1",
+          "title": "Dinner choice",
+          "content": "Choose dinner and add a dietary note.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "main",
+              "label": "Main dish",
+              "options": [
+                {
+                  "value": "pasta",
+                  "label": "Pasta"
+                },
+                {
+                  "value": "curry",
+                  "label": "Curry"
+                }
+              ]
+            },
+            {
+              "type": "free_text",
+              "key": "note",
+              "label": "Dietary note",
+              "max_length": 100
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "revealed",
+          "you": {
+            "participant_id": "pt-bob",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": {
+                "main": "pasta",
+                "note": "No nuts"
+              }
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": {
+                "main": "curry",
+                "note": "Mild"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "cancel after reveal is invalid",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-manual-1/cancel"
+      },
+      "expect": {
+        "status": 409,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "conflict",
+            "message": "The request status does not allow this operation.",
+            "details": {
+              "reason": "request_state_invalid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "host creates request including itself as recipient",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests",
+        "body_schema": "CreateRequestRequest",
+        "body": {
+          "title": "Secret note",
+          "content": "Send a private note.",
+          "fields": [
+            {
+              "type": "free_text",
+              "key": "text",
+              "label": "Secret note",
+              "max_length": 200
+            }
+          ],
+          "recipients": [
+            "pt-host",
+            "pt-alice"
+          ],
+          "response_visibility": "hidden_until_reveal"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-secret-1",
+          "table_id": "tbl-1",
+          "title": "Secret note",
+          "content": "Send a private note.",
+          "fields": [
+            {
+              "type": "free_text",
+              "key": "text",
+              "label": "Secret note",
+              "max_length": 200
+            }
+          ],
+          "recipients": [
+            "pt-host",
+            "pt-alice"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-host",
+            "is_recipient": true,
+            "responded": false
+          },
+          "responses": [
+            {
+              "participant_id": "pt-host",
+              "responded": false,
+              "content": null
+            },
+            {
+              "participant_id": "pt-alice",
+              "responded": false,
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "host as recipient submits under identical rules",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-secret-1/responses",
+        "body_schema": "SubmitResponseRequest",
+        "body": {
+          "content": {
+            "text": "host secret"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-secret-1",
+          "table_id": "tbl-1",
+          "title": "Secret note",
+          "content": "Send a private note.",
+          "fields": [
+            {
+              "type": "free_text",
+              "key": "text",
+              "label": "Secret note",
+              "max_length": 200
+            }
+          ],
+          "recipients": [
+            "pt-host",
+            "pt-alice"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-host",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-host",
+              "responded": true,
+              "content": {
+                "text": "host secret"
+              }
+            },
+            {
+              "participant_id": "pt-alice",
+              "responded": false,
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "alice submits secret note",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-secret-1/responses",
+        "body_schema": "SubmitResponseRequest",
+        "body": {
+          "content": {
+            "text": "alice secret"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-secret-1",
+          "table_id": "tbl-1",
+          "title": "Secret note",
+          "content": "Send a private note.",
+          "fields": [
+            {
+              "type": "free_text",
+              "key": "text",
+              "label": "Secret note",
+              "max_length": 200
+            }
+          ],
+          "recipients": [
+            "pt-host",
+            "pt-alice"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-alice",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-host",
+              "responded": true,
+              "content": null
+            },
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": {
+                "text": "alice secret"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "host cancels request without disclosing alice hidden response",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-secret-1/cancel"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-secret-1",
+          "table_id": "tbl-1",
+          "title": "Secret note",
+          "content": "Send a private note.",
+          "fields": [
+            {
+              "type": "free_text",
+              "key": "text",
+              "label": "Secret note",
+              "max_length": 200
+            }
+          ],
+          "recipients": [
+            "pt-host",
+            "pt-alice"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "cancelled",
+          "you": {
+            "participant_id": "pt-host",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-host",
+              "responded": true,
+              "content": {
+                "text": "host secret"
+              }
+            },
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "alice sees only own cancelled response",
+      "actor": "alice",
+      "request": {
+        "method": "GET",
+        "path": "/v3/tables/tbl-1/requests/req-secret-1"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-secret-1",
+          "table_id": "tbl-1",
+          "title": "Secret note",
+          "content": "Send a private note.",
+          "fields": [
+            {
+              "type": "free_text",
+              "key": "text",
+              "label": "Secret note",
+              "max_length": 200
+            }
+          ],
+          "recipients": [
+            "pt-host",
+            "pt-alice"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "cancelled",
+          "you": {
+            "participant_id": "pt-alice",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-host",
+              "responded": true,
+              "content": null
+            },
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": {
+                "text": "alice secret"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "cancellation is idempotent",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-secret-1/cancel"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-secret-1",
+          "table_id": "tbl-1",
+          "title": "Secret note",
+          "content": "Send a private note.",
+          "fields": [
+            {
+              "type": "free_text",
+              "key": "text",
+              "label": "Secret note",
+              "max_length": 200
+            }
+          ],
+          "recipients": [
+            "pt-host",
+            "pt-alice"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "cancelled",
+          "you": {
+            "participant_id": "pt-host",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-host",
+              "responded": true,
+              "content": {
+                "text": "host secret"
+              }
+            },
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "reveal after cancellation is invalid",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-secret-1/reveal"
+      },
+      "expect": {
+        "status": 409,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "conflict",
+            "message": "The request status does not allow this operation.",
+            "details": {
+              "reason": "request_state_invalid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "late retry after cancellation is rejected as stale",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-secret-1/responses",
+        "body_schema": "SubmitResponseRequest",
+        "body": {
+          "content": {
+            "text": "alice secret"
+          }
+        }
+      },
+      "expect": {
+        "status": 409,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "conflict",
+            "message": "The request is not open for responses.",
+            "details": {
+              "reason": "request_state_invalid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "host creates open request before table closure",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests",
+        "body_schema": "CreateRequestRequest",
+        "body": {
+          "title": "Attendance",
+          "content": "Will you attend?",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "answer",
+              "label": "Attendance",
+              "options": [
+                {
+                  "value": "yes",
+                  "label": "Yes"
+                },
+                {
+                  "value": "no",
+                  "label": "No"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "hidden_until_reveal"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-open-1",
+          "table_id": "tbl-1",
+          "title": "Attendance",
+          "content": "Will you attend?",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "answer",
+              "label": "Attendance",
+              "options": [
+                {
+                  "value": "yes",
+                  "label": "Yes"
+                },
+                {
+                  "value": "no",
+                  "label": "No"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "open",
+          "you": {
+            "participant_id": "pt-host",
+            "is_recipient": false,
+            "responded": false
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": false,
+              "content": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": false,
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "host closes table",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/close"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-1",
+          "name": "Table",
+          "public_id": "B8C3",
+          "status": "closed",
+          "host_id": "pt-host",
+          "members": [
+            {
+              "participant_id": "pt-host",
+              "role": "host"
+            },
+            {
+              "participant_id": "pt-alice",
+              "role": "member"
+            },
+            {
+              "participant_id": "pt-bob",
+              "role": "member"
+            },
+            {
+              "participant_id": "pt-carol",
+              "role": "member"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "table closure cancels open request without disclosure",
+      "actor": "host",
+      "request": {
+        "method": "GET",
+        "path": "/v3/tables/tbl-1/requests/req-open-1"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-open-1",
+          "table_id": "tbl-1",
+          "title": "Attendance",
+          "content": "Will you attend?",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "answer",
+              "label": "Attendance",
+              "options": [
+                {
+                  "value": "yes",
+                  "label": "Yes"
+                },
+                {
+                  "value": "no",
+                  "label": "No"
+                }
+              ]
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "cancelled",
+          "you": {
+            "participant_id": "pt-host",
+            "is_recipient": false,
+            "responded": false
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": false,
+              "content": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": false,
+              "content": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "closed table rejects new request with table_closed",
+      "actor": "host",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests",
+        "body_schema": "CreateRequestRequest",
+        "body": {
+          "title": "After close",
+          "content": "Not allowed.",
+          "fields": [
+            {
+              "type": "free_text",
+              "key": "text",
+              "label": "Secret note",
+              "max_length": 200
+            }
+          ],
+          "recipients": [
+            "pt-alice"
+          ],
+          "response_visibility": "hidden_until_reveal"
+        }
+      },
+      "expect": {
+        "status": 409,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "conflict",
+            "message": "The table is closed.",
+            "details": {
+              "reason": "table_closed"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "closed table rejects response with table_closed",
+      "actor": "alice",
+      "request": {
+        "method": "POST",
+        "path": "/v3/tables/tbl-1/requests/req-open-1/responses",
+        "body_schema": "SubmitResponseRequest",
+        "body": {
+          "content": {
+            "answer": "yes"
+          }
+        }
+      },
+      "expect": {
+        "status": 409,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "conflict",
+            "message": "The table is closed.",
+            "details": {
+              "reason": "table_closed"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "revealed request remains readable after table closure",
+      "actor": "alice",
+      "request": {
+        "method": "GET",
+        "path": "/v3/tables/tbl-1/requests/req-manual-1"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "RequestView",
+        "body": {
+          "request_id": "req-manual-1",
+          "table_id": "tbl-1",
+          "title": "Dinner choice",
+          "content": "Choose dinner and add a dietary note.",
+          "fields": [
+            {
+              "type": "single_choice",
+              "key": "main",
+              "label": "Main dish",
+              "options": [
+                {
+                  "value": "pasta",
+                  "label": "Pasta"
+                },
+                {
+                  "value": "curry",
+                  "label": "Curry"
+                }
+              ]
+            },
+            {
+              "type": "free_text",
+              "key": "note",
+              "label": "Dietary note",
+              "max_length": 100
+            }
+          ],
+          "recipients": [
+            "pt-alice",
+            "pt-bob"
+          ],
+          "response_visibility": "hidden_until_reveal",
+          "status": "revealed",
+          "you": {
+            "participant_id": "pt-alice",
+            "is_recipient": true,
+            "responded": true
+          },
+          "responses": [
+            {
+              "participant_id": "pt-alice",
+              "responded": true,
+              "content": {
+                "main": "pasta",
+                "note": "No nuts"
+              }
+            },
+            {
+              "participant_id": "pt-bob",
+              "responded": true,
+              "content": {
+                "main": "curry",
+                "note": "Mild"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

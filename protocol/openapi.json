@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Symposion wire protocol",
-    "version": "2.0.0",
-    "description": "Machine-readable Symposion wire contract version 2. It separates the table contract, the generic game-session contract and game-type-specific contracts such as rock-paper-scissors. Normative semantics are in protocol/PROTOCOL.md."
+    "version": "3.0.0",
+    "description": "Machine-readable Symposion wire contract version 3. It separates the table contract from the generic request/response contract. Host-side profiles such as rock-paper-scissors are composed from these generic endpoints and have no wire discriminator. Normative semantics are in protocol/PROTOCOL.md."
   },
   "servers": [
     {
@@ -25,22 +25,18 @@
       "description": "Host-controlled game-independent table lifecycle, invitations and membership."
     },
     {
-      "name": "games",
-      "description": "Generic game-session lifecycle, automatic enrollment, host start action and game-type discriminator routing."
-    },
-    {
-      "name": "rps",
-      "description": "Rock-paper-scissors game-type contract: actions, state, visibility and host reveal."
+      "name": "requests",
+      "description": "Generic request creation, explicit recipient authorization, typed responses, collection closure, atomic reveal and cancellation."
     }
   ],
   "paths": {
-    "/v2/protocol": {
+    "/v3/protocol": {
       "get": {
         "tags": [
           "meta"
         ],
         "operationId": "getProtocol",
-        "summary": "Advertise supported wire and game versions",
+        "summary": "Advertise supported wire version and capabilities",
         "security": [],
         "responses": {
           "200": {
@@ -56,14 +52,14 @@
         }
       }
     },
-    "/v2/tables": {
+    "/v3/tables": {
       "get": {
         "tags": [
           "tables"
         ],
         "operationId": "listTables",
         "summary": "List the caller's open tables",
-        "description": "Authenticated. Returns open tables in which the caller currently has membership, including host memberships regardless of game participation role. Closed tables, other users' tables and departed memberships are excluded. Ordered by table creation, oldest first; an empty list is returned when the caller belongs to no open table.",
+        "description": "Authenticated. Returns open tables in which the caller currently has membership, including host memberships regardless of recipient status. Closed tables, other users' tables and departed memberships are excluded. Ordered by table creation, oldest first; an empty list is returned when the caller belongs to no open table.",
         "responses": {
           "200": {
             "description": "Open tables in the caller's current membership.",
@@ -86,7 +82,7 @@
         ],
         "operationId": "createTable",
         "summary": "Create an open table",
-        "description": "Any authenticated principal creates a table and becomes its host. The table starts with the default editable name Table and an immutable server-assigned public identifier. Table creation is free for rock-paper-scissors; the contract defines no billing, sponsorship or advertising fields.",
+        "description": "Any authenticated principal creates a table and becomes its host. The table starts with the default editable name Table and an immutable server-assigned public identifier. Table creation is free for rock-paper-scissors and manual requests; the contract defines no billing, sponsorship or advertising fields.",
         "responses": {
           "201": {
             "description": "Created table view.",
@@ -104,7 +100,7 @@
         }
       }
     },
-    "/v2/tables/{table_id}": {
+    "/v3/tables/{table_id}": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -140,7 +136,7 @@
         }
       }
     },
-    "/v2/tables/{table_id}/rename": {
+    "/v3/tables/{table_id}/rename": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -152,7 +148,7 @@
         ],
         "operationId": "renameTable",
         "summary": "Rename an open table",
-        "description": "Host-only. Renames an open table without changing its identity, public identifier, membership, invitations or games. Names are not required to be unique. Validation errors return 400 invalid_request; renaming a closed table returns 409 table_closed.",
+        "description": "Host-only. Renames an open table without changing its identity, public identifier, membership, invitations or requests. Names are not required to be unique. Validation errors return 400 invalid_request; renaming a closed table returns 409 table_closed.",
         "requestBody": {
           "required": true,
           "content": {
@@ -192,7 +188,7 @@
         }
       }
     },
-    "/v2/tables/{table_id}/invitations": {
+    "/v3/tables/{table_id}/invitations": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -260,7 +256,7 @@
         }
       }
     },
-    "/v2/tables/{table_id}/invitations/{invitation_id}": {
+    "/v3/tables/{table_id}/invitations/{invitation_id}": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -295,14 +291,14 @@
         }
       }
     },
-    "/v2/invitations/accept": {
+    "/v3/invitations/accept": {
       "post": {
         "tags": [
           "tables"
         ],
         "operationId": "acceptInvitation",
         "summary": "Join a table using an invitation token",
-        "description": "Authenticated. Joining is idempotent for an existing member. Unknown or revoked tokens return 404; a closed table returns 409 table_closed; a new table membership while a game is active returns 409 conflict with reason game_in_progress.",
+        "description": "Authenticated. Joining is idempotent for an existing member. Unknown or revoked tokens return 404; a closed table returns 409 table_closed. Joining while requests exist is allowed and does not enroll the new member into existing explicit recipient lists.",
         "requestBody": {
           "required": true,
           "content": {
@@ -339,7 +335,7 @@
         }
       }
     },
-    "/v2/tables/{table_id}/members/{participant_id}": {
+    "/v3/tables/{table_id}/members/{participant_id}": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -354,7 +350,7 @@
         ],
         "operationId": "removeMember",
         "summary": "Leave or remove a table member",
-        "description": "A member may remove itself (leave). The host may remove another member. The host cannot leave or remove itself; the host must close the table instead. Removing a player from an active game withdraws that player and discards any hidden choice without reveal; when the departure would leave the active game unable to satisfy the game type minimum participation (for rock-paper-scissors fewer than two players), the request returns 409 conflict with reason active_game_member.",
+        "description": "A member may remove itself (leave). The host may remove another member. The host cannot leave or remove itself; the host must close the table instead. Existing requests retain their explicit recipient list as a historical snapshot; the departed member loses table access while previously submitted responses remain persisted under request visibility rules.",
         "responses": {
           "204": {
             "description": "Membership removed."
@@ -374,7 +370,7 @@
         }
       }
     },
-    "/v2/tables/{table_id}/close": {
+    "/v3/tables/{table_id}/close": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -386,7 +382,7 @@
         ],
         "operationId": "closeTable",
         "summary": "Close a table",
-        "description": "Host-only. Closing revokes invitations and cancels any active game. Closing an already closed table is idempotent and returns the current closed table view.",
+        "description": "Host-only. Closing revokes invitations and cancels all open or closed requests without disclosing hidden response content; revealed requests remain readable history. Closing an already closed table is idempotent and returns the current closed table view.",
         "responses": {
           "200": {
             "description": "Closed table view.",
@@ -410,7 +406,7 @@
         }
       }
     },
-    "/v2/tables/{table_id}/games": {
+    "/v3/tables/{table_id}/requests": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -418,18 +414,18 @@
       ],
       "get": {
         "tags": [
-          "games"
+          "requests"
         ],
-        "operationId": "listGames",
-        "summary": "List game sessions at a table",
-        "description": "Member-only. Returns game summaries in creation order without game-type-specific recipient state.",
+        "operationId": "listRequests",
+        "summary": "List requests readable at a table",
+        "description": "Member-only. Returns request summaries in creation order without response content. The host sees every request; an ordinary member sees only requests where the caller is an explicit recipient; a non-recipient member sees an empty list. Closed tables remain readable.",
         "responses": {
           "200": {
-            "description": "Game summaries.",
+            "description": "Readable request summaries.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GameList"
+                  "$ref": "#/components/schemas/RequestList"
                 }
               }
             }
@@ -447,28 +443,28 @@
       },
       "post": {
         "tags": [
-          "games"
+          "requests"
         ],
-        "operationId": "startGame",
-        "summary": "Start a game session",
-        "description": "Host-only. Selects and launches a game in one action. All ordinary table members are automatically enrolled as players in table membership order; no manual join step exists. The host explicitly chooses host_participates, which the server validates against the selected game type capability: optional accepts either value, required requires true, prohibited requires false; a mismatch returns 400 invalid_request. The host remains host regardless of participation. Requires no active game and satisfaction of the game type minimum participation; otherwise returns 409 conflict with reason game_in_progress or not_enough_players. The response is the requester recipient-specific active GameView selected by the game_type discriminator.",
+        "operationId": "createRequest",
+        "summary": "Create a generic request",
+        "description": "Host-only. Creates an open request with self-contained content, typed fields, an explicit non-empty recipient list of current table members and a response visibility mode. The host may include or exclude itself as a recipient. No manual participant enrollment endpoint exists. Invalid fields, recipients or visibility return 400 invalid_request; a closed table returns 409 table_closed. Multiple requests may coexist at one table.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/StartGameRequest"
+                "$ref": "#/components/schemas/CreateRequestRequest"
               }
             }
           }
         },
         "responses": {
           "201": {
-            "description": "Started game view for the requester.",
+            "description": "Created request view for the requester.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GameView"
+                  "$ref": "#/components/schemas/RequestView"
                 }
               }
             }
@@ -491,29 +487,29 @@
         }
       }
     },
-    "/v2/tables/{table_id}/games/{game_id}": {
+    "/v3/tables/{table_id}/requests/{request_id}": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
         },
         {
-          "$ref": "#/components/parameters/GameId"
+          "$ref": "#/components/parameters/RequestId"
         }
       ],
       "get": {
         "tags": [
-          "games"
+          "requests"
         ],
-        "operationId": "getGame",
-        "summary": "Read recipient-specific game state",
-        "description": "Member-only. The response is filtered for the authenticated recipient according to game-type visibility rules. The game_type discriminator selects the game-type-specific view schema.",
+        "operationId": "getRequest",
+        "summary": "Read recipient-specific request state",
+        "description": "Host or explicit recipient reader. The response is filtered for the authenticated requester according to the request response visibility rules. Non-recipient ordinary members receive 403 not_a_recipient; non-members receive 403 not_a_member. Terminal requests and closed tables remain readable.",
         "responses": {
           "200": {
-            "description": "Recipient-specific game view.",
+            "description": "Requester-specific request view.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GameView"
+                  "$ref": "#/components/schemas/RequestView"
                 }
               }
             }
@@ -530,39 +526,39 @@
         }
       }
     },
-    "/v2/tables/{table_id}/games/{game_id}/actions": {
+    "/v3/tables/{table_id}/requests/{request_id}/responses": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
         },
         {
-          "$ref": "#/components/parameters/GameId"
+          "$ref": "#/components/parameters/RequestId"
         }
       ],
       "post": {
         "tags": [
-          "games"
+          "requests"
         ],
-        "operationId": "submitGameAction",
-        "summary": "Submit a game action",
-        "description": "Player-only. Submits a game-type-specific action using a request body discriminated by game_type. For rock-paper-scissors the only action is choose; the first accepted choice is locked, resubmitting the same choice is idempotent, a different choice returns 409 choice_locked, and submission never reveals choices or completes the game.",
+        "operationId": "submitResponse",
+        "summary": "Submit the caller's response to a request",
+        "description": "Explicit-recipient-only. Submits a response object keyed by the request field keys, validated against the declared single-choice options and free-text bounds. The host must be an explicit recipient to submit; otherwise 403 not_a_recipient. A non-member receives 403 not_a_member. The first accepted response is locked; an identical retry while open returns 200 idempotently, different content returns 409 response_locked, and any response attempt after closure, reveal or cancellation including an identical late retry returns 409 request_state_invalid. Success returns the requester-specific RequestView.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/GameActionRequest"
+                "$ref": "#/components/schemas/SubmitResponseRequest"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Recipient-specific game view after the action.",
+            "description": "Requester-specific request view after response acceptance.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GameView"
+                  "$ref": "#/components/schemas/RequestView"
                 }
               }
             }
@@ -585,29 +581,29 @@
         }
       }
     },
-    "/v2/tables/{table_id}/games/{game_id}/reveal": {
+    "/v3/tables/{table_id}/requests/{request_id}/close": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
         },
         {
-          "$ref": "#/components/parameters/GameId"
+          "$ref": "#/components/parameters/RequestId"
         }
       ],
       "post": {
         "tags": [
-          "rps"
+          "requests"
         ],
-        "operationId": "revealRpsGame",
-        "summary": "Reveal rock-paper-scissors choices atomically",
-        "description": "Rock-paper-scissors-specific host operation. Uses host table authority regardless of whether the host is a player or an observer of the game. Requires an active game in which every current player has submitted. Atomically transitions the game to terminal completed so all authorized table members can see every submitted choice; no winner or outcome is calculated. Non-host members, including players, receive 403 not_host.",
+        "operationId": "closeRequest",
+        "summary": "Close response collection",
+        "description": "Host-only. Transitions an open request to closed without changing response visibility or disclosing hidden content. Closing a closed request is idempotent. Revealed or cancelled requests return 409 request_state_invalid. Success returns the requester-specific RequestView.",
         "responses": {
           "200": {
-            "description": "Revealed rock-paper-scissors game view for the requester.",
+            "description": "Request view after collection closure.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RpsGameView"
+                  "$ref": "#/components/schemas/RequestView"
                 }
               }
             }
@@ -627,29 +623,71 @@
         }
       }
     },
-    "/v2/tables/{table_id}/games/{game_id}/cancel": {
+    "/v3/tables/{table_id}/requests/{request_id}/reveal": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
         },
         {
-          "$ref": "#/components/parameters/GameId"
+          "$ref": "#/components/parameters/RequestId"
         }
       ],
       "post": {
         "tags": [
-          "games"
+          "requests"
         ],
-        "operationId": "cancelGame",
-        "summary": "Cancel an active game",
-        "description": "Host-only. Cancelling is terminal and reveals no hidden choices or game-type-specific private state.",
+        "operationId": "revealRequest",
+        "summary": "Reveal request responses atomically",
+        "description": "Host-only. Uses host table authority regardless of whether the host is a recipient or observer. Atomically transitions an open or closed request to terminal revealed, stops collection and publishes submitted responses according to the response visibility mode. Revealing a revealed request is idempotent; a cancelled request returns 409 request_state_invalid. No winner or outcome is computed. Success returns the requester-specific RequestView.",
         "responses": {
           "200": {
-            "description": "Cancelled game view.",
+            "description": "Request view after atomic reveal.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GameView"
+                  "$ref": "#/components/schemas/RequestView"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/v3/tables/{table_id}/requests/{request_id}/cancel": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/TableId"
+        },
+        {
+          "$ref": "#/components/parameters/RequestId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "requests"
+        ],
+        "operationId": "cancelRequest",
+        "summary": "Cancel a request without disclosure",
+        "description": "Host-only. Transitions an open or closed request to terminal cancelled without disclosing hidden response content. Cancelling a cancelled request is idempotent; a revealed request returns 409 request_state_invalid. Success returns the requester-specific RequestView.",
+        "responses": {
+          "200": {
+            "description": "Request view after cancellation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestView"
                 }
               }
             }
@@ -687,8 +725,8 @@
           "$ref": "#/components/schemas/Identifier"
         }
       },
-      "GameId": {
-        "name": "game_id",
+      "RequestId": {
+        "name": "request_id",
         "in": "path",
         "required": true,
         "schema": {
@@ -714,7 +752,7 @@
     },
     "responses": {
       "BadRequest": {
-        "description": "Malformed request, schema violation, unsupported value or invalid action.",
+        "description": "Malformed request, schema violation, unsupported value, invalid field or invalid response content.",
         "content": {
           "application/json": {
             "schema": {
@@ -734,7 +772,7 @@
         }
       },
       "Forbidden": {
-        "description": "Authenticated principal lacks table membership, host permission or game player permission.",
+        "description": "Authenticated principal lacks table membership, host permission or explicit recipient authorization.",
         "content": {
           "application/json": {
             "schema": {
@@ -754,7 +792,7 @@
         }
       },
       "Conflict": {
-        "description": "Request conflicts with current table or game state. The error details include a stable reason.",
+        "description": "Request conflicts with current table or request state. The error details include a stable reason.",
         "content": {
           "application/json": {
             "schema": {
@@ -769,16 +807,6 @@
         "type": "string",
         "minLength": 1,
         "description": "Opaque identifier or token string. Callers must not parse its contents."
-      },
-      "NullableIdentifier": {
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/Identifier"
-          },
-          {
-            "type": "null"
-          }
-        ]
       },
       "TableMember": {
         "type": "object",
@@ -796,7 +824,7 @@
               "host",
               "member"
             ],
-            "description": "Table role. host is the table creator and authority role; clients mark the host member entry as [Host] in member lists. Presentation marker only: it creates no additional role and does not change authority or game role."
+            "description": "Table role. host is the table creator and authority role; clients mark the host member entry as [Host] in member lists. Presentation marker only: it creates no additional role and does not change authority or recipient status."
           }
         }
       },
@@ -820,8 +848,7 @@
           "public_id",
           "status",
           "host_id",
-          "members",
-          "current_game_id"
+          "members"
         ],
         "properties": {
           "table_id": {
@@ -850,10 +877,6 @@
               "$ref": "#/components/schemas/TableMember"
             },
             "description": "Host first, then other members in join order."
-          },
-          "current_game_id": {
-            "$ref": "#/components/schemas/NullableIdentifier",
-            "description": "Identifier of the active game, or null when no active game exists."
           }
         },
         "description": "Table view. Clients render the editable name with the immutable public identifier in parentheses, for example Table (A7F2) initially and Friday Games (A7F2) after rename, including in listings; parentheses are presentation, not part of name."
@@ -869,7 +892,7 @@
             "items": {
               "$ref": "#/components/schemas/TableView"
             },
-            "description": "Open tables in which the caller currently has membership, in table creation order (oldest first). Includes host memberships regardless of game role; excludes closed tables, other users' tables and departed memberships."
+            "description": "Open tables in which the caller currently has membership, in table creation order (oldest first). Includes host memberships regardless of recipient status; excludes closed tables, other users' tables and departed memberships."
           }
         }
       },
@@ -883,7 +906,7 @@
             "$ref": "#/components/schemas/TableName"
           }
         },
-        "description": "Host-only rename request. Renaming does not change identity, public identifier, membership, invitations or games."
+        "description": "Host-only rename request. Renaming does not change identity, public identifier, membership, invitations or requests."
       },
       "Invitation": {
         "type": "object",
@@ -930,276 +953,378 @@
           }
         }
       },
-      "GameType": {
+      "FieldType": {
         "type": "string",
         "minLength": 1,
         "pattern": "^[a-z][a-z0-9_]*$",
         "x-known-values": [
-          "rock_paper_scissors"
+          "single_choice",
+          "free_text"
         ],
-        "description": "Opaque game-type discriminator identifier. Known v1 value is rock_paper_scissors; future compatible releases may add game types with the same identifier shape. Clients must handle unknown game types safely."
+        "description": "Typed request input field discriminator. Known version 3 values are single_choice and free_text; future compatible releases may add field types with the same identifier shape. Clients must handle unknown field types safely without misinterpreting them as known types."
       },
-      "GameStatus": {
+      "FieldKey": {
         "type": "string",
-        "enum": [
-          "active",
-          "completed",
-          "cancelled"
-        ],
-        "description": "Generic game-session lifecycle status. active may accept game actions, completed is terminal normal completion defined by the game type, and cancelled is terminal host cancellation. Game types map their semantics to these generic statuses without adding RPS-specific statuses."
+        "minLength": 1,
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9_]*$",
+        "description": "Stable field key used in request field definitions and as the response content object key. Keys are unique within a request."
       },
-      "GameRole": {
+      "ChoiceValue": {
         "type": "string",
-        "enum": [
-          "player",
-          "observer"
-        ]
+        "minLength": 1,
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9_]*$",
+        "description": "Stable option value returned in a single-choice response. Values are unique within the field."
       },
-      "YouView": {
+      "FieldLabel": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "pattern": "^\\S(?:[^\\u0000-\\u001F\\u007F]*\\S)?$",
+        "description": "Human-readable non-empty label shown for a field or option; trimmed, 1 to 200 characters, no control characters."
+      },
+      "RequestTitle": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "pattern": "^\\S(?:[^\\u0000-\\u001F\\u007F]*\\S)?$",
+        "description": "Self-contained request title shown to recipients; trimmed, 1 to 200 characters, no control characters."
+      },
+      "RequestContent": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4000,
+        "description": "Self-contained human-readable request prompt or description sufficient for a recipient without profile, game or round knowledge."
+      },
+      "ChoiceOption": {
         "type": "object",
         "required": [
-          "participant_id",
-          "role"
+          "value",
+          "label"
         ],
         "properties": {
-          "participant_id": {
-            "$ref": "#/components/schemas/Identifier"
+          "value": {
+            "$ref": "#/components/schemas/ChoiceValue"
           },
-          "role": {
-            "$ref": "#/components/schemas/GameRole"
-          }
-        }
-      },
-      "PlayerView": {
-        "type": "object",
-        "required": [
-          "participant_id"
-        ],
-        "properties": {
-          "participant_id": {
-            "$ref": "#/components/schemas/Identifier"
+          "label": {
+            "$ref": "#/components/schemas/FieldLabel"
           }
         },
-        "description": "Generic game participant entry. Game-type-specific player fields are added by game-specific player schemas and are never mandatory in this generic schema."
+        "description": "One option of a single-choice field. Option values are unique within the field."
       },
-      "GameSessionView": {
+      "SingleChoiceField": {
         "type": "object",
         "required": [
-          "game_id",
-          "table_id",
-          "game_type",
-          "status",
-          "you",
-          "players"
+          "type",
+          "key",
+          "label",
+          "options"
         ],
         "properties": {
-          "game_id": {
-            "$ref": "#/components/schemas/Identifier"
+          "type": {
+            "const": "single_choice"
           },
-          "table_id": {
-            "$ref": "#/components/schemas/Identifier"
+          "key": {
+            "$ref": "#/components/schemas/FieldKey"
           },
-          "game_type": {
-            "$ref": "#/components/schemas/GameType"
+          "label": {
+            "$ref": "#/components/schemas/FieldLabel"
           },
-          "status": {
-            "$ref": "#/components/schemas/GameStatus"
-          },
-          "you": {
-            "$ref": "#/components/schemas/YouView"
-          },
-          "players": {
+          "options": {
             "type": "array",
+            "minItems": 2,
             "items": {
-              "$ref": "#/components/schemas/PlayerView"
+              "$ref": "#/components/schemas/ChoiceOption"
             },
-            "description": "Enrolled players in table membership order: the host first when participating, then ordinary table members in table join order. All ordinary table members are enrolled automatically at game start."
+            "description": "At least two options with unique values."
           }
         },
-        "description": "Generic game-session contract fields: identity, game type, generic lifecycle, participation and requester role. Contains no game-type-specific required fields."
+        "description": "Single-choice input field definition. The response value for this key must equal one declared option value."
       },
-      "GenericGameView": {
-        "description": "Fallback view for future or unknown game types. It contains only the generic game-session fields so clients can handle unknown game types safely; adding a game type extends the discriminators without changing generic table or session schemas.",
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/GameSessionView"
-          },
-          {
-            "type": "object",
-            "properties": {
-              "game_type": {
-                "not": {
-                  "const": "rock_paper_scissors"
-                }
-              }
-            }
-          }
-        ]
-      },
-      "RpsChoice": {
-        "type": "string",
-        "enum": [
-          "rock",
-          "paper",
-          "scissors"
+      "FreeTextField": {
+        "type": "object",
+        "required": [
+          "type",
+          "key",
+          "label",
+          "max_length"
         ],
-        "description": "Rock-paper-scissors choice value."
+        "properties": {
+          "type": {
+            "const": "free_text"
+          },
+          "key": {
+            "$ref": "#/components/schemas/FieldKey"
+          },
+          "label": {
+            "$ref": "#/components/schemas/FieldLabel"
+          },
+          "max_length": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Maximum allowed response string length in characters."
+          }
+        },
+        "description": "Free-text input field definition. The response value for this key must be a string of at least 1 and at most max_length characters."
       },
-      "NullableRpsChoice": {
+      "RequestField": {
         "oneOf": [
           {
-            "$ref": "#/components/schemas/RpsChoice"
+            "$ref": "#/components/schemas/SingleChoiceField"
+          },
+          {
+            "$ref": "#/components/schemas/FreeTextField"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "single_choice": "#/components/schemas/SingleChoiceField",
+            "free_text": "#/components/schemas/FreeTextField"
+          }
+        },
+        "description": "Typed request input field selected by the explicit field type discriminator."
+      },
+      "RequestStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "closed",
+          "revealed",
+          "cancelled"
+        ],
+        "description": "Generic request lifecycle status. open accepts responses; closed stops collection without changing visibility; revealed is terminal normal completion publishing responses per visibility; cancelled is terminal without disclosing hidden response content."
+      },
+      "ResponseVisibility": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[a-z][a-z0-9_]*$",
+        "x-known-values": [
+          "hidden_until_reveal",
+          "host_visible"
+        ],
+        "description": "Response visibility mode. hidden_until_reveal keeps response content private to its submitter until explicit reveal; host_visible lets the host read submitted content immediately while other recipients see only their own until reveal. Future compatible releases may add visibility modes; clients must fail closed for unknown modes."
+      },
+      "RecipientList": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "$ref": "#/components/schemas/Identifier"
+        },
+        "description": "Explicit authorized recipient participant identifiers. Must be unique current table members; may include or exclude the host. Returned in table membership order (host first when included, then ordinary members in join order)."
+      },
+      "ResponseContent": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "JSON object keyed by the request field keys. In version 3 every declared field value is a string: a declared single-choice option value or a free-text string within max_length. Composite field values are reserved for future compatible field types. Servers validate exact keys and field constraints."
+      },
+      "NullableResponseContent": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ResponseContent"
           },
           {
             "type": "null"
           }
         ]
       },
-      "RpsPlayerView": {
-        "description": "Rock-paper-scissors player state extending the generic player entry with submission and recipient-visibility-filtered choice.",
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/PlayerView"
-          },
-          {
-            "type": "object",
-            "required": [
-              "submitted",
-              "choice"
-            ],
-            "properties": {
-              "submitted": {
-                "type": "boolean"
-              },
-              "choice": {
-                "$ref": "#/components/schemas/NullableRpsChoice",
-                "description": "Null unless visible to the recipient under the rock-paper-scissors visibility rules."
-              }
-            }
-          }
-        ]
-      },
-      "RpsGameView": {
-        "description": "Rock-paper-scissors game view selected by the game_type discriminator. Extends the generic game session with RPS player fields; generic completed status is the revealed state for RPS.",
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/GameSessionView"
-          },
-          {
-            "type": "object",
-            "required": [
-              "game_type",
-              "players"
-            ],
-            "properties": {
-              "game_type": {
-                "const": "rock_paper_scissors"
-              },
-              "players": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RpsPlayerView"
-                }
-              }
-            }
-          }
-        ]
-      },
-      "GameView": {
-        "description": "Recipient-specific game view. The explicit game_type discriminator selects the game-type-specific schema; unknown future game types use the generic fallback view.",
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/RpsGameView"
-          },
-          {
-            "$ref": "#/components/schemas/GenericGameView"
-          }
-        ],
-        "discriminator": {
-          "propertyName": "game_type",
-          "mapping": {
-            "rock_paper_scissors": "#/components/schemas/RpsGameView"
-          }
-        }
-      },
-      "GameSummary": {
+      "ResponseEntry": {
         "type": "object",
         "required": [
-          "game_id",
-          "game_type",
-          "status",
-          "player_ids"
+          "participant_id",
+          "responded",
+          "content"
         ],
         "properties": {
-          "game_id": {
+          "participant_id": {
             "$ref": "#/components/schemas/Identifier"
           },
-          "game_type": {
-            "$ref": "#/components/schemas/GameType"
+          "responded": {
+            "type": "boolean",
+            "description": "Whether the recipient has an accepted response. Visible to all authorized readers in every status without revealing hidden content."
+          },
+          "content": {
+            "$ref": "#/components/schemas/NullableResponseContent",
+            "description": "Response content filtered by the request response visibility rules; null when not submitted or not visible to the requester."
+          }
+        },
+        "description": "Per-recipient response state aligned with RequestView.recipients."
+      },
+      "YouView": {
+        "type": "object",
+        "required": [
+          "participant_id",
+          "is_recipient",
+          "responded"
+        ],
+        "properties": {
+          "participant_id": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "is_recipient": {
+            "type": "boolean"
+          },
+          "responded": {
+            "type": "boolean"
+          }
+        },
+        "description": "Requester identity and recipient status within the request."
+      },
+      "RequestView": {
+        "type": "object",
+        "required": [
+          "request_id",
+          "table_id",
+          "title",
+          "content",
+          "fields",
+          "recipients",
+          "response_visibility",
+          "status",
+          "you",
+          "responses"
+        ],
+        "properties": {
+          "request_id": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "table_id": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "title": {
+            "$ref": "#/components/schemas/RequestTitle"
+          },
+          "content": {
+            "$ref": "#/components/schemas/RequestContent"
+          },
+          "fields": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/RequestField"
+            },
+            "description": "Ordered typed input field definitions with unique keys. Contains no mandatory game, profile or player discriminator."
+          },
+          "recipients": {
+            "$ref": "#/components/schemas/RecipientList"
+          },
+          "response_visibility": {
+            "$ref": "#/components/schemas/ResponseVisibility"
           },
           "status": {
-            "$ref": "#/components/schemas/GameStatus"
+            "$ref": "#/components/schemas/RequestStatus"
           },
-          "player_ids": {
+          "you": {
+            "$ref": "#/components/schemas/YouView"
+          },
+          "responses": {
             "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/ResponseEntry"
+            },
+            "description": "Per-recipient entries aligned with recipients, filtered for the authenticated requester under the response visibility rules. Contains no computed winner or outcome."
+          }
+        },
+        "description": "Recipient-specific generic request view. Contains no mandatory game, session, player or profile discriminator and no computed outcome."
+      },
+      "RequestSummary": {
+        "type": "object",
+        "required": [
+          "request_id",
+          "table_id",
+          "title",
+          "status",
+          "response_visibility",
+          "recipient_ids"
+        ],
+        "properties": {
+          "request_id": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "table_id": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "title": {
+            "$ref": "#/components/schemas/RequestTitle"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RequestStatus"
+          },
+          "response_visibility": {
+            "$ref": "#/components/schemas/ResponseVisibility"
+          },
+          "recipient_ids": {
+            "type": "array",
+            "minItems": 1,
             "items": {
               "$ref": "#/components/schemas/Identifier"
-            }
+            },
+            "description": "Explicit authorized recipient participant identifiers in table membership order."
           }
         },
-        "description": "Generic game summary without game-type-specific recipient state."
+        "description": "Generic request summary without response content."
       },
-      "GameList": {
+      "RequestList": {
         "type": "object",
         "required": [
-          "games"
+          "requests"
         ],
         "properties": {
-          "games": {
+          "requests": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/GameSummary"
+              "$ref": "#/components/schemas/RequestSummary"
             },
-            "description": "Games in creation order."
+            "description": "Readable requests in creation order (oldest first). Host sees every request; ordinary members see requests where they are explicit recipients."
           }
         }
       },
-      "RpsActionRequest": {
+      "CreateRequestRequest": {
         "type": "object",
         "required": [
-          "game_type",
-          "action",
-          "choice"
+          "title",
+          "content",
+          "fields",
+          "recipients",
+          "response_visibility"
         ],
         "properties": {
-          "game_type": {
-            "const": "rock_paper_scissors"
+          "title": {
+            "$ref": "#/components/schemas/RequestTitle"
           },
-          "action": {
-            "type": "string",
-            "enum": [
-              "choose"
-            ]
+          "content": {
+            "$ref": "#/components/schemas/RequestContent"
           },
-          "choice": {
-            "$ref": "#/components/schemas/RpsChoice"
+          "fields": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/RequestField"
+            },
+            "description": "Typed field definitions with unique keys."
+          },
+          "recipients": {
+            "$ref": "#/components/schemas/RecipientList"
+          },
+          "response_visibility": {
+            "$ref": "#/components/schemas/ResponseVisibility"
           }
         },
-        "description": "Rock-paper-scissors action request. game_type is the explicit game-type discriminator."
+        "description": "Host-only generic request creation. Recipients are explicit current table members; no implicit enrollment or later participant enrollment exists."
       },
-      "GameActionRequest": {
-        "description": "Game action request selected by the explicit game_type discriminator. Future game types extend this union without changing existing RPS schemas.",
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/RpsActionRequest"
-          }
+      "SubmitResponseRequest": {
+        "type": "object",
+        "required": [
+          "content"
         ],
-        "discriminator": {
-          "propertyName": "game_type",
-          "mapping": {
-            "rock_paper_scissors": "#/components/schemas/RpsActionRequest"
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/ResponseContent"
           }
-        }
+        },
+        "description": "Response submission from an explicit authenticated recipient. content must contain exactly the declared request field keys with valid values."
       },
       "ErrorCode": {
         "type": "string",
@@ -1210,11 +1335,11 @@
           "unauthenticated",
           "not_a_member",
           "not_host",
-          "not_a_player",
+          "not_a_recipient",
           "not_found",
           "conflict"
         ],
-        "description": "Extensible error code identifier. Known v1 values are listed in x-known-values; future compatible releases may add codes matching this pattern. Clients must handle unknown codes safely using HTTP status and known semantics."
+        "description": "Extensible error code identifier. Known version 3 values are listed in x-known-values; future compatible releases may add codes matching this pattern. Clients must handle unknown codes safely using HTTP status and known semantics."
       },
       "ConflictReason": {
         "type": "string",
@@ -1222,15 +1347,11 @@
         "pattern": "^[a-z][a-z0-9_]*$",
         "x-known-values": [
           "table_closed",
-          "game_in_progress",
-          "game_state_invalid",
-          "not_enough_players",
-          "not_all_submitted",
-          "choice_locked",
-          "active_game_member",
+          "request_state_invalid",
+          "response_locked",
           "host_must_close"
         ],
-        "description": "Extensible conflict reason identifier. Required in error.details.reason whenever error.code is conflict. Known v1 values are listed in x-known-values; future compatible releases may add reasons matching this pattern and clients must handle unknown reasons safely."
+        "description": "Extensible conflict reason identifier. Required in error.details.reason whenever error.code is conflict. Known version 3 values are listed in x-known-values; future compatible releases may add reasons matching this pattern and clients must handle unknown reasons safely."
       },
       "ErrorDetails": {
         "type": "object",
@@ -1303,68 +1424,35 @@
         "required": [
           "wire_version",
           "contract_version",
-          "game_types"
+          "field_types",
+          "response_visibilities"
         ],
         "properties": {
           "wire_version": {
             "type": "integer",
-            "const": 2
+            "const": 3
           },
           "contract_version": {
             "type": "string",
             "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
           },
-          "game_types": {
+          "field_types": {
             "type": "array",
             "minItems": 1,
             "items": {
-              "$ref": "#/components/schemas/GameTypeInfo"
+              "$ref": "#/components/schemas/FieldType"
             },
-            "description": "Supported game types with exposed capabilities, including host participation rules. Clients must tolerate additional game types and capability fields."
+            "description": "Typed input field discriminators supported by the server. Clients must tolerate additional field types in future compatible releases."
+          },
+          "response_visibilities": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/ResponseVisibility"
+            },
+            "description": "Response visibility modes supported by the server. Clients must fail closed for an unknown mode."
           }
         }
-      },
-      "HostParticipation": {
-        "type": "string",
-        "enum": [
-          "optional",
-          "required",
-          "prohibited"
-        ],
-        "description": "Game type capability describing whether the host may, must or cannot participate as a player. The client keeps the Participate as a player control visible in all three cases: optional is editable, required is checked and disabled, prohibited is unchecked and disabled. The server enforces the capability on game start."
-      },
-      "GameTypeInfo": {
-        "type": "object",
-        "required": [
-          "game_type",
-          "host_participation"
-        ],
-        "properties": {
-          "game_type": {
-            "$ref": "#/components/schemas/GameType"
-          },
-          "host_participation": {
-            "$ref": "#/components/schemas/HostParticipation"
-          }
-        },
-        "description": "Supported game type with its exposed capabilities. Clients must tolerate additional game types and additional capability fields in future compatible releases."
-      },
-      "StartGameRequest": {
-        "type": "object",
-        "required": [
-          "game_type",
-          "host_participates"
-        ],
-        "properties": {
-          "game_type": {
-            "$ref": "#/components/schemas/GameType"
-          },
-          "host_participates": {
-            "type": "boolean",
-            "description": "Explicit host choice for player participation. Must satisfy the selected game type's host_participation capability: optional accepts true or false, required requires true, and prohibited requires false. The host remains host regardless of this choice."
-          }
-        },
-        "description": "One Start game action. Creates and starts the selected game, automatically enrolling all ordinary table members and optionally the host. Separate manual join and start operations do not exist."
       }
     }
   }
