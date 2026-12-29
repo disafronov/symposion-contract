@@ -1,7 +1,7 @@
 {
   "fixture_version": 1,
   "kind": "scenario",
-  "description": "Rock-paper-scissors reference lifecycle covering three or more players, hidden choices, explicit atomic organizer reveal, unauthorized reveal rejection, reconnect and repeat play.",
+  "description": "Rock-paper-scissors reference lifecycle covering automatic enrollment of all ordinary table members, organizer-as-player and organizer-as-observer starts, three or more players, hidden choices, explicit atomic organizer reveal, unauthorized reveal rejection, reconnect and repeat play.",
   "actors": {
     "organizer": {
       "participant_id": "pt-organizer",
@@ -30,16 +30,19 @@
       "actor": null,
       "request": {
         "method": "GET",
-        "path": "/v1/protocol"
+        "path": "/v2/protocol"
       },
       "expect": {
         "status": 200,
         "schema": "ProtocolInfo",
         "body": {
-          "wire_version": 1,
-          "contract_version": "1.0.0",
+          "wire_version": 2,
+          "contract_version": "2.0.0",
           "game_types": [
-            "rock_paper_scissors"
+            {
+              "game_type": "rock_paper_scissors",
+              "organizer_participation": "optional"
+            }
           ]
         }
       }
@@ -49,7 +52,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables"
+        "path": "/v2/tables"
       },
       "expect": {
         "status": 201,
@@ -75,7 +78,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/invitations"
+        "path": "/v2/tables/tbl-1/invitations"
       },
       "expect": {
         "status": 201,
@@ -92,7 +95,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v1/invitations/accept",
+        "path": "/v2/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-1"
@@ -126,7 +129,7 @@
       "actor": "bob",
       "request": {
         "method": "POST",
-        "path": "/v1/invitations/accept",
+        "path": "/v2/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-1"
@@ -160,11 +163,11 @@
       }
     },
     {
-      "name": "carol accepts invitation as table observer",
+      "name": "carol accepts invitation",
       "actor": "carol",
       "request": {
         "method": "POST",
-        "path": "/v1/invitations/accept",
+        "path": "/v2/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-1"
@@ -206,7 +209,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v1/invitations/accept",
+        "path": "/v2/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-1"
@@ -248,7 +251,7 @@
       "actor": "dave",
       "request": {
         "method": "GET",
-        "path": "/v1/tables/tbl-1"
+        "path": "/v2/tables/tbl-1"
       },
       "expect": {
         "status": 403,
@@ -266,7 +269,7 @@
       "actor": null,
       "request": {
         "method": "GET",
-        "path": "/v1/tables/tbl-1"
+        "path": "/v2/tables/tbl-1"
       },
       "expect": {
         "status": 401,
@@ -284,7 +287,7 @@
       "actor": "bob",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/invitations"
+        "path": "/v2/tables/tbl-1/invitations"
       },
       "expect": {
         "status": 403,
@@ -302,7 +305,7 @@
       "actor": "organizer",
       "request": {
         "method": "GET",
-        "path": "/v1/tables/tbl-1/invitations"
+        "path": "/v2/tables/tbl-1/invitations"
       },
       "expect": {
         "status": 200,
@@ -319,14 +322,15 @@
       }
     },
     {
-      "name": "organizer selects rock-paper-scissors",
+      "name": "organizer starts game and participates as player",
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/games",
-        "body_schema": "CreateGameRequest",
+        "path": "/v2/tables/tbl-1/games",
+        "body_schema": "StartGameRequest",
         "body": {
-          "game_type": "rock_paper_scissors"
+          "game_type": "rock_paper_scissors",
+          "organizer_participates": true
         }
       },
       "expect": {
@@ -336,24 +340,46 @@
           "game_id": "game-1",
           "table_id": "tbl-1",
           "game_type": "rock_paper_scissors",
-          "status": "open",
+          "status": "active",
           "you": {
             "participant_id": "pt-organizer",
-            "role": "observer"
+            "role": "player"
           },
-          "players": []
+          "players": [
+            {
+              "participant_id": "pt-organizer",
+              "submitted": false,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-alice",
+              "submitted": false,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "submitted": false,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-carol",
+              "submitted": false,
+              "choice": null
+            }
+          ]
         }
       }
     },
     {
-      "name": "second non-terminal game is rejected",
+      "name": "second active game is rejected",
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/games",
-        "body_schema": "CreateGameRequest",
+        "path": "/v2/tables/tbl-1/games",
+        "body_schema": "StartGameRequest",
         "body": {
-          "game_type": "rock_paper_scissors"
+          "game_type": "rock_paper_scissors",
+          "organizer_participates": true
         }
       },
       "expect": {
@@ -362,7 +388,7 @@
         "body": {
           "error": {
             "code": "conflict",
-            "message": "A game is already open or active at this table.",
+            "message": "A game is already active at this table.",
             "details": {
               "reason": "game_in_progress"
             }
@@ -371,113 +397,16 @@
       }
     },
     {
-      "name": "alice joins game as player",
-      "actor": "alice",
-      "request": {
-        "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-1/players"
-      },
-      "expect": {
-        "status": 200,
-        "schema": "GameView",
-        "body": {
-          "game_id": "game-1",
-          "table_id": "tbl-1",
-          "game_type": "rock_paper_scissors",
-          "status": "open",
-          "you": {
-            "participant_id": "pt-alice",
-            "role": "player"
-          },
-          "players": [
-            {
-              "participant_id": "pt-alice",
-              "submitted": false,
-              "choice": null
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "organizer joins game on equal terms",
-      "actor": "organizer",
-      "request": {
-        "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-1/players"
-      },
-      "expect": {
-        "status": 200,
-        "schema": "GameView",
-        "body": {
-          "game_id": "game-1",
-          "table_id": "tbl-1",
-          "game_type": "rock_paper_scissors",
-          "status": "open",
-          "you": {
-            "participant_id": "pt-organizer",
-            "role": "player"
-          },
-          "players": [
-            {
-              "participant_id": "pt-alice",
-              "submitted": false,
-              "choice": null
-            },
-            {
-              "participant_id": "pt-organizer",
-              "submitted": false,
-              "choice": null
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "bob joins as third player without a fixed maximum",
+      "name": "non-organizer cannot start a game",
       "actor": "bob",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-1/players"
-      },
-      "expect": {
-        "status": 200,
-        "schema": "GameView",
+        "path": "/v2/tables/tbl-1/games",
+        "body_schema": "StartGameRequest",
         "body": {
-          "game_id": "game-1",
-          "table_id": "tbl-1",
           "game_type": "rock_paper_scissors",
-          "status": "open",
-          "you": {
-            "participant_id": "pt-bob",
-            "role": "player"
-          },
-          "players": [
-            {
-              "participant_id": "pt-alice",
-              "submitted": false,
-              "choice": null
-            },
-            {
-              "participant_id": "pt-organizer",
-              "submitted": false,
-              "choice": null
-            },
-            {
-              "participant_id": "pt-bob",
-              "submitted": false,
-              "choice": null
-            }
-          ]
+          "organizer_participates": true
         }
-      }
-    },
-    {
-      "name": "non-organizer cannot start game",
-      "actor": "bob",
-      "request": {
-        "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-1/start"
       },
       "expect": {
         "status": 403,
@@ -491,74 +420,11 @@
       }
     },
     {
-      "name": "organizer starts three-player game",
-      "actor": "organizer",
-      "request": {
-        "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-1/start"
-      },
-      "expect": {
-        "status": 200,
-        "schema": "GameView",
-        "body": {
-          "game_id": "game-1",
-          "table_id": "tbl-1",
-          "game_type": "rock_paper_scissors",
-          "status": "active",
-          "you": {
-            "participant_id": "pt-organizer",
-            "role": "player"
-          },
-          "players": [
-            {
-              "participant_id": "pt-alice",
-              "submitted": false,
-              "choice": null
-            },
-            {
-              "participant_id": "pt-organizer",
-              "submitted": false,
-              "choice": null
-            },
-            {
-              "participant_id": "pt-bob",
-              "submitted": false,
-              "choice": null
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "observer cannot submit a game action",
-      "actor": "carol",
-      "request": {
-        "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-1/actions",
-        "body_schema": "GameActionRequest",
-        "body": {
-          "game_type": "rock_paper_scissors",
-          "action": "choose",
-          "choice": "rock"
-        }
-      },
-      "expect": {
-        "status": 403,
-        "schema": "ErrorEnvelope",
-        "body": {
-          "error": {
-            "code": "not_a_player",
-            "message": "Requester is not a player in this game."
-          }
-        }
-      }
-    },
-    {
       "name": "alice submits paper and sees only her own choice",
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-1/actions",
+        "path": "/v2/tables/tbl-1/games/game-1/actions",
         "body_schema": "GameActionRequest",
         "body": {
           "game_type": "rock_paper_scissors",
@@ -580,17 +446,22 @@
           },
           "players": [
             {
-              "participant_id": "pt-alice",
-              "submitted": true,
-              "choice": "paper"
-            },
-            {
               "participant_id": "pt-organizer",
               "submitted": false,
               "choice": null
             },
             {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": "paper"
+            },
+            {
               "participant_id": "pt-bob",
+              "submitted": false,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-carol",
               "submitted": false,
               "choice": null
             }
@@ -603,7 +474,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-1/reveal"
+        "path": "/v2/tables/tbl-1/games/game-1/reveal"
       },
       "expect": {
         "status": 409,
@@ -624,7 +495,7 @@
       "actor": "organizer",
       "request": {
         "method": "GET",
-        "path": "/v1/tables/tbl-1/games/game-1"
+        "path": "/v2/tables/tbl-1/games/game-1"
       },
       "expect": {
         "status": 200,
@@ -640,56 +511,22 @@
           },
           "players": [
             {
-              "participant_id": "pt-alice",
-              "submitted": true,
-              "choice": null
-            },
-            {
               "participant_id": "pt-organizer",
               "submitted": false,
               "choice": null
             },
-            {
-              "participant_id": "pt-bob",
-              "submitted": false,
-              "choice": null
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "observer sees no choices before reveal",
-      "actor": "carol",
-      "request": {
-        "method": "GET",
-        "path": "/v1/tables/tbl-1/games/game-1"
-      },
-      "expect": {
-        "status": 200,
-        "schema": "GameView",
-        "body": {
-          "game_id": "game-1",
-          "table_id": "tbl-1",
-          "game_type": "rock_paper_scissors",
-          "status": "active",
-          "you": {
-            "participant_id": "pt-carol",
-            "role": "observer"
-          },
-          "players": [
             {
               "participant_id": "pt-alice",
               "submitted": true,
               "choice": null
             },
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-bob",
               "submitted": false,
               "choice": null
             },
             {
-              "participant_id": "pt-bob",
+              "participant_id": "pt-carol",
               "submitted": false,
               "choice": null
             }
@@ -702,7 +539,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-1/actions",
+        "path": "/v2/tables/tbl-1/games/game-1/actions",
         "body_schema": "GameActionRequest",
         "body": {
           "game_type": "rock_paper_scissors",
@@ -724,17 +561,22 @@
           },
           "players": [
             {
-              "participant_id": "pt-alice",
-              "submitted": true,
-              "choice": "paper"
-            },
-            {
               "participant_id": "pt-organizer",
               "submitted": false,
               "choice": null
             },
             {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": "paper"
+            },
+            {
               "participant_id": "pt-bob",
+              "submitted": false,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-carol",
               "submitted": false,
               "choice": null
             }
@@ -747,12 +589,12 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-1/actions",
+        "path": "/v2/tables/tbl-1/games/game-1/actions",
         "body_schema": "GameActionRequest",
         "body": {
           "game_type": "rock_paper_scissors",
           "action": "choose",
-          "choice": "scissors"
+          "choice": "rock"
         }
       },
       "expect": {
@@ -761,7 +603,7 @@
         "body": {
           "error": {
             "code": "conflict",
-            "message": "The player already submitted a different choice.",
+            "message": "The submitted choice is already locked.",
             "details": {
               "reason": "choice_locked"
             }
@@ -774,7 +616,7 @@
       "actor": "bob",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-1/actions",
+        "path": "/v2/tables/tbl-1/games/game-1/actions",
         "body_schema": "GameActionRequest",
         "body": {
           "game_type": "rock_paper_scissors",
@@ -796,19 +638,74 @@
           },
           "players": [
             {
-              "participant_id": "pt-alice",
-              "submitted": true,
+              "participant_id": "pt-organizer",
+              "submitted": false,
               "choice": null
             },
             {
-              "participant_id": "pt-organizer",
-              "submitted": false,
+              "participant_id": "pt-alice",
+              "submitted": true,
               "choice": null
             },
             {
               "participant_id": "pt-bob",
               "submitted": true,
               "choice": "scissors"
+            },
+            {
+              "participant_id": "pt-carol",
+              "submitted": false,
+              "choice": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "carol submits rock and keeps it private",
+      "actor": "carol",
+      "request": {
+        "method": "POST",
+        "path": "/v2/tables/tbl-1/games/game-1/actions",
+        "body_schema": "GameActionRequest",
+        "body": {
+          "game_type": "rock_paper_scissors",
+          "action": "choose",
+          "choice": "rock"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-1",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "active",
+          "you": {
+            "participant_id": "pt-carol",
+            "role": "player"
+          },
+          "players": [
+            {
+              "participant_id": "pt-organizer",
+              "submitted": false,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "submitted": true,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-carol",
+              "submitted": true,
+              "choice": "rock"
             }
           ]
         }
@@ -819,7 +716,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-1/actions",
+        "path": "/v2/tables/tbl-1/games/game-1/actions",
         "body_schema": "GameActionRequest",
         "body": {
           "game_type": "rock_paper_scissors",
@@ -841,17 +738,22 @@
           },
           "players": [
             {
-              "participant_id": "pt-alice",
-              "submitted": true,
-              "choice": null
-            },
-            {
               "participant_id": "pt-organizer",
               "submitted": true,
               "choice": "rock"
             },
             {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": null
+            },
+            {
               "participant_id": "pt-bob",
+              "submitted": true,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-carol",
               "submitted": true,
               "choice": null
             }
@@ -864,7 +766,7 @@
       "actor": "alice",
       "request": {
         "method": "GET",
-        "path": "/v1/tables/tbl-1/games/game-1"
+        "path": "/v2/tables/tbl-1/games/game-1"
       },
       "expect": {
         "status": 200,
@@ -880,17 +782,22 @@
           },
           "players": [
             {
-              "participant_id": "pt-alice",
-              "submitted": true,
-              "choice": "paper"
-            },
-            {
               "participant_id": "pt-organizer",
               "submitted": true,
               "choice": null
             },
             {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": "paper"
+            },
+            {
               "participant_id": "pt-bob",
+              "submitted": true,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-carol",
               "submitted": true,
               "choice": null
             }
@@ -899,11 +806,11 @@
       }
     },
     {
-      "name": "observer sees all submitted without any choices before reveal",
+      "name": "carol sees all submitted without reveal and only her own choice",
       "actor": "carol",
       "request": {
         "method": "GET",
-        "path": "/v1/tables/tbl-1/games/game-1"
+        "path": "/v2/tables/tbl-1/games/game-1"
       },
       "expect": {
         "status": 200,
@@ -915,16 +822,16 @@
           "status": "active",
           "you": {
             "participant_id": "pt-carol",
-            "role": "observer"
+            "role": "player"
           },
           "players": [
             {
-              "participant_id": "pt-alice",
+              "participant_id": "pt-organizer",
               "submitted": true,
               "choice": null
             },
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-alice",
               "submitted": true,
               "choice": null
             },
@@ -932,6 +839,11 @@
               "participant_id": "pt-bob",
               "submitted": true,
               "choice": null
+            },
+            {
+              "participant_id": "pt-carol",
+              "submitted": true,
+              "choice": "rock"
             }
           ]
         }
@@ -942,7 +854,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-1/reveal"
+        "path": "/v2/tables/tbl-1/games/game-1/reveal"
       },
       "expect": {
         "status": 403,
@@ -956,11 +868,11 @@
       }
     },
     {
-      "name": "observer member cannot reveal choices",
+      "name": "ordinary member cannot reveal choices",
       "actor": "carol",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-1/reveal"
+        "path": "/v2/tables/tbl-1/games/game-1/reveal"
       },
       "expect": {
         "status": 403,
@@ -978,7 +890,7 @@
       "actor": "dave",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-1/reveal"
+        "path": "/v2/tables/tbl-1/games/game-1/reveal"
       },
       "expect": {
         "status": 403,
@@ -996,7 +908,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-1/reveal"
+        "path": "/v2/tables/tbl-1/games/game-1/reveal"
       },
       "expect": {
         "status": 200,
@@ -1012,19 +924,24 @@
           },
           "players": [
             {
-              "participant_id": "pt-alice",
-              "submitted": true,
-              "choice": "paper"
-            },
-            {
               "participant_id": "pt-organizer",
               "submitted": true,
               "choice": "rock"
             },
             {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": "paper"
+            },
+            {
               "participant_id": "pt-bob",
               "submitted": true,
               "choice": "scissors"
+            },
+            {
+              "participant_id": "pt-carol",
+              "submitted": true,
+              "choice": "rock"
             }
           ]
         }
@@ -1035,7 +952,7 @@
       "actor": "alice",
       "request": {
         "method": "GET",
-        "path": "/v1/tables/tbl-1/games/game-1"
+        "path": "/v2/tables/tbl-1/games/game-1"
       },
       "expect": {
         "status": 200,
@@ -1051,30 +968,35 @@
           },
           "players": [
             {
-              "participant_id": "pt-alice",
-              "submitted": true,
-              "choice": "paper"
-            },
-            {
               "participant_id": "pt-organizer",
               "submitted": true,
               "choice": "rock"
             },
             {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": "paper"
+            },
+            {
               "participant_id": "pt-bob",
               "submitted": true,
               "choice": "scissors"
+            },
+            {
+              "participant_id": "pt-carol",
+              "submitted": true,
+              "choice": "rock"
             }
           ]
         }
       }
     },
     {
-      "name": "observer sees revealed choices",
+      "name": "ordinary member sees revealed choices",
       "actor": "carol",
       "request": {
         "method": "GET",
-        "path": "/v1/tables/tbl-1/games/game-1"
+        "path": "/v2/tables/tbl-1/games/game-1"
       },
       "expect": {
         "status": 200,
@@ -1086,23 +1008,28 @@
           "status": "completed",
           "you": {
             "participant_id": "pt-carol",
-            "role": "observer"
+            "role": "player"
           },
           "players": [
-            {
-              "participant_id": "pt-alice",
-              "submitted": true,
-              "choice": "paper"
-            },
             {
               "participant_id": "pt-organizer",
               "submitted": true,
               "choice": "rock"
             },
             {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": "paper"
+            },
+            {
               "participant_id": "pt-bob",
               "submitted": true,
               "choice": "scissors"
+            },
+            {
+              "participant_id": "pt-carol",
+              "submitted": true,
+              "choice": "rock"
             }
           ]
         }
@@ -1113,7 +1040,7 @@
       "actor": "alice",
       "request": {
         "method": "GET",
-        "path": "/v1/tables/tbl-1/games/game-1"
+        "path": "/v2/tables/tbl-1/games/game-1"
       },
       "expect": {
         "status": 200,
@@ -1129,19 +1056,24 @@
           },
           "players": [
             {
-              "participant_id": "pt-alice",
-              "submitted": true,
-              "choice": "paper"
-            },
-            {
               "participant_id": "pt-organizer",
               "submitted": true,
               "choice": "rock"
             },
             {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": "paper"
+            },
+            {
               "participant_id": "pt-bob",
               "submitted": true,
               "choice": "scissors"
+            },
+            {
+              "participant_id": "pt-carol",
+              "submitted": true,
+              "choice": "rock"
             }
           ]
         }
@@ -1152,7 +1084,7 @@
       "actor": "organizer",
       "request": {
         "method": "GET",
-        "path": "/v1/tables/tbl-1"
+        "path": "/v2/tables/tbl-1"
       },
       "expect": {
         "status": 200,
@@ -1186,14 +1118,15 @@
       }
     },
     {
-      "name": "organizer starts repeat game at same table",
+      "name": "organizer starts repeat game as observer",
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/games",
-        "body_schema": "CreateGameRequest",
+        "path": "/v2/tables/tbl-1/games",
+        "body_schema": "StartGameRequest",
         "body": {
-          "game_type": "rock_paper_scissors"
+          "game_type": "rock_paper_scissors",
+          "organizer_participates": false
         }
       },
       "expect": {
@@ -1203,63 +1136,11 @@
           "game_id": "game-2",
           "table_id": "tbl-1",
           "game_type": "rock_paper_scissors",
-          "status": "open",
+          "status": "active",
           "you": {
             "participant_id": "pt-organizer",
             "role": "observer"
           },
-          "players": []
-        }
-      }
-    },
-    {
-      "name": "alice joins repeat game",
-      "actor": "alice",
-      "request": {
-        "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-2/players"
-      },
-      "expect": {
-        "status": 200,
-        "schema": "GameView",
-        "body": {
-          "game_id": "game-2",
-          "table_id": "tbl-1",
-          "game_type": "rock_paper_scissors",
-          "status": "open",
-          "you": {
-            "participant_id": "pt-alice",
-            "role": "player"
-          },
-          "players": [
-            {
-              "participant_id": "pt-alice",
-              "submitted": false,
-              "choice": null
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "organizer joins repeat game",
-      "actor": "organizer",
-      "request": {
-        "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-2/players"
-      },
-      "expect": {
-        "status": 200,
-        "schema": "GameView",
-        "body": {
-          "game_id": "game-2",
-          "table_id": "tbl-1",
-          "game_type": "rock_paper_scissors",
-          "status": "open",
-          "you": {
-            "participant_id": "pt-organizer",
-            "role": "player"
-          },
           "players": [
             {
               "participant_id": "pt-alice",
@@ -1267,41 +1148,12 @@
               "choice": null
             },
             {
-              "participant_id": "pt-organizer",
-              "submitted": false,
-              "choice": null
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "organizer starts repeat game",
-      "actor": "organizer",
-      "request": {
-        "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-2/start"
-      },
-      "expect": {
-        "status": 200,
-        "schema": "GameView",
-        "body": {
-          "game_id": "game-2",
-          "table_id": "tbl-1",
-          "game_type": "rock_paper_scissors",
-          "status": "active",
-          "you": {
-            "participant_id": "pt-organizer",
-            "role": "player"
-          },
-          "players": [
-            {
-              "participant_id": "pt-alice",
+              "participant_id": "pt-bob",
               "submitted": false,
               "choice": null
             },
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-carol",
               "submitted": false,
               "choice": null
             }
@@ -1314,7 +1166,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-2/actions",
+        "path": "/v2/tables/tbl-1/games/game-2/actions",
         "body_schema": "GameActionRequest",
         "body": {
           "game_type": "rock_paper_scissors",
@@ -1341,7 +1193,12 @@
               "choice": "rock"
             },
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-bob",
+              "submitted": false,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-carol",
               "submitted": false,
               "choice": null
             }
@@ -1350,11 +1207,11 @@
       }
     },
     {
-      "name": "organizer submits without automatic reveal",
-      "actor": "organizer",
+      "name": "bob submits in repeat game",
+      "actor": "bob",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-2/actions",
+        "path": "/v2/tables/tbl-1/games/game-2/actions",
         "body_schema": "GameActionRequest",
         "body": {
           "game_type": "rock_paper_scissors",
@@ -1371,7 +1228,7 @@
           "game_type": "rock_paper_scissors",
           "status": "active",
           "you": {
-            "participant_id": "pt-organizer",
+            "participant_id": "pt-bob",
             "role": "player"
           },
           "players": [
@@ -1381,20 +1238,31 @@
               "choice": null
             },
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-bob",
               "submitted": true,
               "choice": "paper"
+            },
+            {
+              "participant_id": "pt-carol",
+              "submitted": false,
+              "choice": null
             }
           ]
         }
       }
     },
     {
-      "name": "organizer explicitly reveals repeat game",
-      "actor": "organizer",
+      "name": "carol submits in repeat game",
+      "actor": "carol",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-2/reveal"
+        "path": "/v2/tables/tbl-1/games/game-2/actions",
+        "body_schema": "GameActionRequest",
+        "body": {
+          "game_type": "rock_paper_scissors",
+          "action": "choose",
+          "choice": "scissors"
+        }
       },
       "expect": {
         "status": 200,
@@ -1403,32 +1271,37 @@
           "game_id": "game-2",
           "table_id": "tbl-1",
           "game_type": "rock_paper_scissors",
-          "status": "completed",
+          "status": "active",
           "you": {
-            "participant_id": "pt-organizer",
+            "participant_id": "pt-carol",
             "role": "player"
           },
           "players": [
             {
               "participant_id": "pt-alice",
               "submitted": true,
-              "choice": "rock"
+              "choice": null
             },
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-bob",
               "submitted": true,
-              "choice": "paper"
+              "choice": null
+            },
+            {
+              "participant_id": "pt-carol",
+              "submitted": true,
+              "choice": "scissors"
             }
           ]
         }
       }
     },
     {
-      "name": "alice sees repeat game revealed choices",
-      "actor": "alice",
+      "name": "organizing observer sees all submitted without choices before reveal",
+      "actor": "organizer",
       "request": {
         "method": "GET",
-        "path": "/v1/tables/tbl-1/games/game-2"
+        "path": "/v2/tables/tbl-1/games/game-2"
       },
       "expect": {
         "status": 200,
@@ -1437,68 +1310,85 @@
           "game_id": "game-2",
           "table_id": "tbl-1",
           "game_type": "rock_paper_scissors",
-          "status": "completed",
-          "you": {
-            "participant_id": "pt-alice",
-            "role": "player"
-          },
-          "players": [
-            {
-              "participant_id": "pt-alice",
-              "submitted": true,
-              "choice": "rock"
-            },
-            {
-              "participant_id": "pt-organizer",
-              "submitted": true,
-              "choice": "paper"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "organizer opens cancellable game",
-      "actor": "organizer",
-      "request": {
-        "method": "POST",
-        "path": "/v1/tables/tbl-1/games",
-        "body_schema": "CreateGameRequest",
-        "body": {
-          "game_type": "rock_paper_scissors"
-        }
-      },
-      "expect": {
-        "status": 201,
-        "schema": "GameView",
-        "body": {
-          "game_id": "game-3",
-          "table_id": "tbl-1",
-          "game_type": "rock_paper_scissors",
-          "status": "open",
+          "status": "active",
           "you": {
             "participant_id": "pt-organizer",
             "role": "observer"
           },
-          "players": []
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "submitted": true,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-carol",
+              "submitted": true,
+              "choice": null
+            }
+          ]
         }
       }
     },
     {
-      "name": "alice joins cancellable game",
-      "actor": "alice",
+      "name": "organizer observer reveals repeat game atomically",
+      "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-3/players"
+        "path": "/v2/tables/tbl-1/games/game-2/reveal"
       },
       "expect": {
         "status": 200,
         "schema": "GameView",
         "body": {
-          "game_id": "game-3",
+          "game_id": "game-2",
           "table_id": "tbl-1",
           "game_type": "rock_paper_scissors",
-          "status": "open",
+          "status": "completed",
+          "you": {
+            "participant_id": "pt-organizer",
+            "role": "observer"
+          },
+          "players": [
+            {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": "rock"
+            },
+            {
+              "participant_id": "pt-bob",
+              "submitted": true,
+              "choice": "paper"
+            },
+            {
+              "participant_id": "pt-carol",
+              "submitted": true,
+              "choice": "scissors"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "player sees repeat game revealed choices",
+      "actor": "alice",
+      "request": {
+        "method": "GET",
+        "path": "/v2/tables/tbl-1/games/game-2"
+      },
+      "expect": {
+        "status": 200,
+        "schema": "GameView",
+        "body": {
+          "game_id": "game-2",
+          "table_id": "tbl-1",
+          "game_type": "rock_paper_scissors",
+          "status": "completed",
           "you": {
             "participant_id": "pt-alice",
             "role": "player"
@@ -1506,56 +1396,37 @@
           "players": [
             {
               "participant_id": "pt-alice",
-              "submitted": false,
-              "choice": null
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "organizer joins cancellable game",
-      "actor": "organizer",
-      "request": {
-        "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-3/players"
-      },
-      "expect": {
-        "status": 200,
-        "schema": "GameView",
-        "body": {
-          "game_id": "game-3",
-          "table_id": "tbl-1",
-          "game_type": "rock_paper_scissors",
-          "status": "open",
-          "you": {
-            "participant_id": "pt-organizer",
-            "role": "player"
-          },
-          "players": [
-            {
-              "participant_id": "pt-alice",
-              "submitted": false,
-              "choice": null
+              "submitted": true,
+              "choice": "rock"
             },
             {
-              "participant_id": "pt-organizer",
-              "submitted": false,
-              "choice": null
+              "participant_id": "pt-bob",
+              "submitted": true,
+              "choice": "paper"
+            },
+            {
+              "participant_id": "pt-carol",
+              "submitted": true,
+              "choice": "scissors"
             }
           ]
         }
       }
     },
     {
-      "name": "organizer starts cancellable game",
+      "name": "organizer starts cancellable game as player",
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-3/start"
+        "path": "/v2/tables/tbl-1/games",
+        "body_schema": "StartGameRequest",
+        "body": {
+          "game_type": "rock_paper_scissors",
+          "organizer_participates": true
+        }
       },
       "expect": {
-        "status": 200,
+        "status": 201,
         "schema": "GameView",
         "body": {
           "game_id": "game-3",
@@ -1568,12 +1439,22 @@
           },
           "players": [
             {
+              "participant_id": "pt-organizer",
+              "submitted": false,
+              "choice": null
+            },
+            {
               "participant_id": "pt-alice",
               "submitted": false,
               "choice": null
             },
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-bob",
+              "submitted": false,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-carol",
               "submitted": false,
               "choice": null
             }
@@ -1586,12 +1467,12 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-3/actions",
+        "path": "/v2/tables/tbl-1/games/game-3/actions",
         "body_schema": "GameActionRequest",
         "body": {
           "game_type": "rock_paper_scissors",
           "action": "choose",
-          "choice": "scissors"
+          "choice": "rock"
         }
       },
       "expect": {
@@ -1608,12 +1489,22 @@
           },
           "players": [
             {
-              "participant_id": "pt-alice",
-              "submitted": true,
-              "choice": "scissors"
+              "participant_id": "pt-organizer",
+              "submitted": false,
+              "choice": null
             },
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": "rock"
+            },
+            {
+              "participant_id": "pt-bob",
+              "submitted": false,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-carol",
               "submitted": false,
               "choice": null
             }
@@ -1626,7 +1517,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/games/game-3/cancel"
+        "path": "/v2/tables/tbl-1/games/game-3/cancel"
       },
       "expect": {
         "status": 200,
@@ -1642,12 +1533,22 @@
           },
           "players": [
             {
+              "participant_id": "pt-organizer",
+              "submitted": false,
+              "choice": null
+            },
+            {
               "participant_id": "pt-alice",
               "submitted": true,
               "choice": null
             },
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-bob",
+              "submitted": false,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-carol",
               "submitted": false,
               "choice": null
             }
@@ -1660,7 +1561,7 @@
       "actor": "alice",
       "request": {
         "method": "GET",
-        "path": "/v1/tables/tbl-1/games/game-3"
+        "path": "/v2/tables/tbl-1/games/game-3"
       },
       "expect": {
         "status": 200,
@@ -1676,12 +1577,22 @@
           },
           "players": [
             {
-              "participant_id": "pt-alice",
-              "submitted": true,
-              "choice": "scissors"
+              "participant_id": "pt-organizer",
+              "submitted": false,
+              "choice": null
             },
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": "rock"
+            },
+            {
+              "participant_id": "pt-bob",
+              "submitted": false,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-carol",
               "submitted": false,
               "choice": null
             }
@@ -1690,11 +1601,11 @@
       }
     },
     {
-      "name": "observer sees no cancelled choices",
+      "name": "carol sees no cancelled choices",
       "actor": "carol",
       "request": {
         "method": "GET",
-        "path": "/v1/tables/tbl-1/games/game-3"
+        "path": "/v2/tables/tbl-1/games/game-3"
       },
       "expect": {
         "status": 200,
@@ -1706,16 +1617,26 @@
           "status": "cancelled",
           "you": {
             "participant_id": "pt-carol",
-            "role": "observer"
+            "role": "player"
           },
           "players": [
+            {
+              "participant_id": "pt-organizer",
+              "submitted": false,
+              "choice": null
+            },
             {
               "participant_id": "pt-alice",
               "submitted": true,
               "choice": null
             },
             {
-              "participant_id": "pt-organizer",
+              "participant_id": "pt-bob",
+              "submitted": false,
+              "choice": null
+            },
+            {
+              "participant_id": "pt-carol",
               "submitted": false,
               "choice": null
             }
@@ -1728,7 +1649,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/close"
+        "path": "/v2/tables/tbl-1/close"
       },
       "expect": {
         "status": 200,
@@ -1766,10 +1687,11 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/games",
-        "body_schema": "CreateGameRequest",
+        "path": "/v2/tables/tbl-1/games",
+        "body_schema": "StartGameRequest",
         "body": {
-          "game_type": "rock_paper_scissors"
+          "game_type": "rock_paper_scissors",
+          "organizer_participates": true
         }
       },
       "expect": {
@@ -1791,7 +1713,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/invitations"
+        "path": "/v2/tables/tbl-1/invitations"
       },
       "expect": {
         "status": 409,
@@ -1812,7 +1734,7 @@
       "actor": "dave",
       "request": {
         "method": "POST",
-        "path": "/v1/invitations/accept",
+        "path": "/v2/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-1"
@@ -1837,7 +1759,7 @@
       "actor": "organizer",
       "request": {
         "method": "DELETE",
-        "path": "/v1/tables/tbl-1/invitations/inv-1"
+        "path": "/v2/tables/tbl-1/invitations/inv-1"
       },
       "expect": {
         "status": 409,
@@ -1858,7 +1780,7 @@
       "actor": "alice",
       "request": {
         "method": "DELETE",
-        "path": "/v1/tables/tbl-1/members/pt-alice"
+        "path": "/v2/tables/tbl-1/members/pt-alice"
       },
       "expect": {
         "status": 409,
@@ -1879,7 +1801,7 @@
       "actor": "alice",
       "request": {
         "method": "GET",
-        "path": "/v1/tables/tbl-1/games/game-1"
+        "path": "/v2/tables/tbl-1/games/game-1"
       },
       "expect": {
         "status": 200,
@@ -1895,19 +1817,24 @@
           },
           "players": [
             {
-              "participant_id": "pt-alice",
-              "submitted": true,
-              "choice": "paper"
-            },
-            {
               "participant_id": "pt-organizer",
               "submitted": true,
               "choice": "rock"
             },
             {
+              "participant_id": "pt-alice",
+              "submitted": true,
+              "choice": "paper"
+            },
+            {
               "participant_id": "pt-bob",
               "submitted": true,
               "choice": "scissors"
+            },
+            {
+              "participant_id": "pt-carol",
+              "submitted": true,
+              "choice": "rock"
             }
           ]
         }
@@ -1918,7 +1845,7 @@
       "actor": "bob",
       "request": {
         "method": "GET",
-        "path": "/v1/tables/tbl-1/games"
+        "path": "/v2/tables/tbl-1/games"
       },
       "expect": {
         "status": 200,
@@ -1930,9 +1857,10 @@
               "game_type": "rock_paper_scissors",
               "status": "completed",
               "player_ids": [
-                "pt-alice",
                 "pt-organizer",
-                "pt-bob"
+                "pt-alice",
+                "pt-bob",
+                "pt-carol"
               ]
             },
             {
@@ -1941,7 +1869,8 @@
               "status": "completed",
               "player_ids": [
                 "pt-alice",
-                "pt-organizer"
+                "pt-bob",
+                "pt-carol"
               ]
             },
             {
@@ -1949,8 +1878,10 @@
               "game_type": "rock_paper_scissors",
               "status": "cancelled",
               "player_ids": [
+                "pt-organizer",
                 "pt-alice",
-                "pt-organizer"
+                "pt-bob",
+                "pt-carol"
               ]
             }
           ]
@@ -1962,7 +1893,7 @@
       "actor": "carol",
       "request": {
         "method": "GET",
-        "path": "/v1/tables/tbl-1"
+        "path": "/v2/tables/tbl-1"
       },
       "expect": {
         "status": 200,
@@ -2000,7 +1931,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-1/close"
+        "path": "/v2/tables/tbl-1/close"
       },
       "expect": {
         "status": 200,

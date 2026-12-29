@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Symposion wire protocol",
-    "version": "1.0.0",
-    "description": "Machine-readable first interoperable Symposion wire contract. It separates the table contract, the generic game-session contract and game-type-specific contracts such as rock-paper-scissors. Normative semantics are in protocol/PROTOCOL.md."
+    "version": "2.0.0",
+    "description": "Machine-readable Symposion wire contract version 2. It separates the table contract, the generic game-session contract and game-type-specific contracts such as rock-paper-scissors. Normative semantics are in protocol/PROTOCOL.md."
   },
   "servers": [
     {
@@ -26,7 +26,7 @@
     },
     {
       "name": "games",
-      "description": "Generic game-session lifecycle, participation and game-type discriminator routing."
+      "description": "Generic game-session lifecycle, automatic enrollment, organizer start action and game-type discriminator routing."
     },
     {
       "name": "rps",
@@ -34,7 +34,7 @@
     }
   ],
   "paths": {
-    "/v1/protocol": {
+    "/v2/protocol": {
       "get": {
         "tags": [
           "meta"
@@ -56,7 +56,7 @@
         }
       }
     },
-    "/v1/tables": {
+    "/v2/tables": {
       "get": {
         "tags": [
           "tables"
@@ -104,7 +104,7 @@
         }
       }
     },
-    "/v1/tables/{table_id}": {
+    "/v2/tables/{table_id}": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -140,7 +140,7 @@
         }
       }
     },
-    "/v1/tables/{table_id}/rename": {
+    "/v2/tables/{table_id}/rename": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -192,7 +192,7 @@
         }
       }
     },
-    "/v1/tables/{table_id}/invitations": {
+    "/v2/tables/{table_id}/invitations": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -260,7 +260,7 @@
         }
       }
     },
-    "/v1/tables/{table_id}/invitations/{invitation_id}": {
+    "/v2/tables/{table_id}/invitations/{invitation_id}": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -295,14 +295,14 @@
         }
       }
     },
-    "/v1/invitations/accept": {
+    "/v2/invitations/accept": {
       "post": {
         "tags": [
           "tables"
         ],
         "operationId": "acceptInvitation",
         "summary": "Join a table using an invitation token",
-        "description": "Authenticated. Joining is idempotent for an existing member. Unknown or revoked tokens return 404; a closed table returns 409 table_closed.",
+        "description": "Authenticated. Joining is idempotent for an existing member. Unknown or revoked tokens return 404; a closed table returns 409 table_closed; a new table membership while a game is active returns 409 conflict with reason game_in_progress.",
         "requestBody": {
           "required": true,
           "content": {
@@ -339,7 +339,7 @@
         }
       }
     },
-    "/v1/tables/{table_id}/members/{participant_id}": {
+    "/v2/tables/{table_id}/members/{participant_id}": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -354,7 +354,7 @@
         ],
         "operationId": "removeMember",
         "summary": "Leave or remove a table member",
-        "description": "A member may remove itself (leave). The organizer may remove another member. The organizer cannot leave or remove itself; the organizer must close the table instead.",
+        "description": "A member may remove itself (leave). The organizer may remove another member. The organizer cannot leave or remove itself; the organizer must close the table instead. Removing a player from an active game withdraws that player and discards any hidden choice without reveal; when the departure would leave the active game unable to satisfy the game type minimum participation (for rock-paper-scissors fewer than two players), the request returns 409 conflict with reason active_game_member.",
         "responses": {
           "204": {
             "description": "Membership removed."
@@ -374,7 +374,7 @@
         }
       }
     },
-    "/v1/tables/{table_id}/close": {
+    "/v2/tables/{table_id}/close": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -386,7 +386,7 @@
         ],
         "operationId": "closeTable",
         "summary": "Close a table",
-        "description": "Organizer-only. Closing revokes invitations and cancels any open or active game. Closing an already closed table is idempotent and returns the current closed table view.",
+        "description": "Organizer-only. Closing revokes invitations and cancels any active game. Closing an already closed table is idempotent and returns the current closed table view.",
         "responses": {
           "200": {
             "description": "Closed table view.",
@@ -410,7 +410,7 @@
         }
       }
     },
-    "/v1/tables/{table_id}/games": {
+    "/v2/tables/{table_id}/games": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -449,22 +449,22 @@
         "tags": [
           "games"
         ],
-        "operationId": "createGame",
-        "summary": "Select and open a game session",
-        "description": "Organizer-only. The requester is an observer of the new game until joining as a player. At most one open or active game may exist per table. The response uses the game_type discriminator to select a game-type-specific view schema.",
+        "operationId": "startGame",
+        "summary": "Start a game session",
+        "description": "Organizer-only. Selects and launches a game in one action. All ordinary table members are automatically enrolled as players in table membership order; no manual join step exists. The organizer explicitly chooses organizer_participates, which the server validates against the selected game type capability: optional accepts either value, required requires true, prohibited requires false; a mismatch returns 400 invalid_request. The organizer remains organizer regardless of participation. Requires no active game and satisfaction of the game type minimum participation; otherwise returns 409 conflict with reason game_in_progress or not_enough_players. The response is the requester recipient-specific active GameView selected by the game_type discriminator.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateGameRequest"
+                "$ref": "#/components/schemas/StartGameRequest"
               }
             }
           }
         },
         "responses": {
           "201": {
-            "description": "Opened game view for the requester.",
+            "description": "Started game view for the requester.",
             "content": {
               "application/json": {
                 "schema": {
@@ -491,7 +491,7 @@
         }
       }
     },
-    "/v1/tables/{table_id}/games/{game_id}": {
+    "/v2/tables/{table_id}/games/{game_id}": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -530,91 +530,7 @@
         }
       }
     },
-    "/v1/tables/{table_id}/games/{game_id}/players": {
-      "parameters": [
-        {
-          "$ref": "#/components/parameters/TableId"
-        },
-        {
-          "$ref": "#/components/parameters/GameId"
-        }
-      ],
-      "post": {
-        "tags": [
-          "games"
-        ],
-        "operationId": "joinGame",
-        "summary": "Join an open game as a player",
-        "description": "Member-only. Joining is idempotent for an existing player. Organizers join on equal terms with other members. A member who is not a player of the game is an observer.",
-        "responses": {
-          "200": {
-            "description": "Game view after joining.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GameView"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          }
-        }
-      }
-    },
-    "/v1/tables/{table_id}/games/{game_id}/start": {
-      "parameters": [
-        {
-          "$ref": "#/components/parameters/TableId"
-        },
-        {
-          "$ref": "#/components/parameters/GameId"
-        }
-      ],
-      "post": {
-        "tags": [
-          "games"
-        ],
-        "operationId": "startGame",
-        "summary": "Start an open game",
-        "description": "Organizer-only. Requires the participation requirement defined by the game type to be satisfied; for example rock-paper-scissors requires at least two players and has no maximum.",
-        "responses": {
-          "200": {
-            "description": "Active game view.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GameView"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          }
-        }
-      }
-    },
-    "/v1/tables/{table_id}/games/{game_id}/actions": {
+    "/v2/tables/{table_id}/games/{game_id}/actions": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -669,7 +585,7 @@
         }
       }
     },
-    "/v1/tables/{table_id}/games/{game_id}/reveal": {
+    "/v2/tables/{table_id}/games/{game_id}/reveal": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -711,7 +627,7 @@
         }
       }
     },
-    "/v1/tables/{table_id}/games/{game_id}/cancel": {
+    "/v2/tables/{table_id}/games/{game_id}/cancel": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -725,7 +641,7 @@
           "games"
         ],
         "operationId": "cancelGame",
-        "summary": "Cancel an open or active game",
+        "summary": "Cancel an active game",
         "description": "Organizer-only. Cancelling is terminal and reveals no hidden choices or game-type-specific private state.",
         "responses": {
           "200": {
@@ -936,7 +852,7 @@
           },
           "current_game_id": {
             "$ref": "#/components/schemas/NullableIdentifier",
-            "description": "Identifier of the open or active game, or null when no non-terminal game exists."
+            "description": "Identifier of the active game, or null when no active game exists."
           }
         },
         "description": "Table view. Clients render the editable name with the immutable public identifier in parentheses, for example Table (A7F2) initially and Friday Games (A7F2) after rename, including in listings; parentheses are presentation, not part of name."
@@ -1025,12 +941,11 @@
       "GameStatus": {
         "type": "string",
         "enum": [
-          "open",
           "active",
           "completed",
           "cancelled"
         ],
-        "description": "Generic game-session lifecycle status. open accepts players, active may accept game actions, completed is terminal normal completion defined by the game type, and cancelled is terminal organizer cancellation. Game types map their semantics to these generic statuses without adding RPS-specific statuses."
+        "description": "Generic game-session lifecycle status. active may accept game actions, completed is terminal normal completion defined by the game type, and cancelled is terminal organizer cancellation. Game types map their semantics to these generic statuses without adding RPS-specific statuses."
       },
       "GameRole": {
         "type": "string",
@@ -1096,7 +1011,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PlayerView"
-            }
+            },
+            "description": "Enrolled players in table membership order: the organizer first when participating, then ordinary table members in table join order. All ordinary table members are enrolled automatically at game start."
           }
         },
         "description": "Generic game-session contract fields: identity, game type, generic lifecycle, participation and requester role. Contains no game-type-specific required fields."
@@ -1247,17 +1163,6 @@
           }
         }
       },
-      "CreateGameRequest": {
-        "type": "object",
-        "required": [
-          "game_type"
-        ],
-        "properties": {
-          "game_type": {
-            "$ref": "#/components/schemas/GameType"
-          }
-        }
-      },
       "RpsActionRequest": {
         "type": "object",
         "required": [
@@ -1402,7 +1307,7 @@
         "properties": {
           "wire_version": {
             "type": "integer",
-            "const": 1
+            "const": 2
           },
           "contract_version": {
             "type": "string",
@@ -1412,10 +1317,53 @@
             "type": "array",
             "minItems": 1,
             "items": {
-              "$ref": "#/components/schemas/GameType"
-            }
+              "$ref": "#/components/schemas/GameTypeInfo"
+            },
+            "description": "Supported game types with exposed capabilities, including organizer participation rules. Clients must tolerate additional game types and capability fields."
           }
         }
+      },
+      "OrganizerParticipation": {
+        "type": "string",
+        "enum": [
+          "optional",
+          "required",
+          "prohibited"
+        ],
+        "description": "Game type capability describing whether the organizer may, must or cannot participate as a player. The client keeps the Participate as a player control visible in all three cases: optional is editable, required is checked and disabled, prohibited is unchecked and disabled. The server enforces the capability on game start."
+      },
+      "GameTypeInfo": {
+        "type": "object",
+        "required": [
+          "game_type",
+          "organizer_participation"
+        ],
+        "properties": {
+          "game_type": {
+            "$ref": "#/components/schemas/GameType"
+          },
+          "organizer_participation": {
+            "$ref": "#/components/schemas/OrganizerParticipation"
+          }
+        },
+        "description": "Supported game type with its exposed capabilities. Clients must tolerate additional game types and additional capability fields in future compatible releases."
+      },
+      "StartGameRequest": {
+        "type": "object",
+        "required": [
+          "game_type",
+          "organizer_participates"
+        ],
+        "properties": {
+          "game_type": {
+            "$ref": "#/components/schemas/GameType"
+          },
+          "organizer_participates": {
+            "type": "boolean",
+            "description": "Explicit organizer choice for player participation. Must satisfy the selected game type's organizer_participation capability: optional accepts true or false, required requires true, and prohibited requires false. The organizer remains organizer regardless of this choice."
+          }
+        },
+        "description": "One Start game action. Creates and starts the selected game, automatically enrolling all ordinary table members and optionally the organizer. Separate manual join and start operations do not exist."
       }
     }
   }

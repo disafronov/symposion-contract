@@ -1,19 +1,27 @@
 {
   "fixture_version": 1,
   "kind": "scenario",
-  "description": "Membership management, invitation revocation, organizer restrictions, active game membership conflicts and error fixtures.",
+  "description": "Invitation revocation, membership changes before launch and during active games including late-arrival and minimum-player departure rules, organizer participation validation, invalid input, unsupported game types and unknown resources.",
   "actors": {
     "organizer": {
       "participant_id": "pt-organizer",
       "token": "tok-organizer"
     },
+    "carol": {
+      "participant_id": "pt-carol",
+      "token": "tok-carol"
+    },
     "alice": {
       "participant_id": "pt-alice",
       "token": "tok-alice"
     },
-    "carol": {
-      "participant_id": "pt-carol",
-      "token": "tok-carol"
+    "bob": {
+      "participant_id": "pt-bob",
+      "token": "tok-bob"
+    },
+    "dave": {
+      "participant_id": "pt-dave",
+      "token": "tok-dave"
     }
   },
   "steps": [
@@ -22,7 +30,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables"
+        "path": "/v2/tables"
       },
       "expect": {
         "status": 201,
@@ -48,7 +56,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-2/invitations"
+        "path": "/v2/tables/tbl-2/invitations"
       },
       "expect": {
         "status": 201,
@@ -61,11 +69,11 @@
       }
     },
     {
-      "name": "carol joins and leaves table",
+      "name": "carol joins and leaves table before launch",
       "actor": "carol",
       "request": {
         "method": "POST",
-        "path": "/v1/invitations/accept",
+        "path": "/v2/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-2"
@@ -99,7 +107,7 @@
       "actor": "carol",
       "request": {
         "method": "DELETE",
-        "path": "/v1/tables/tbl-2/members/pt-carol"
+        "path": "/v2/tables/tbl-2/members/pt-carol"
       },
       "expect": {
         "status": 204
@@ -110,7 +118,7 @@
       "actor": "carol",
       "request": {
         "method": "GET",
-        "path": "/v1/tables/tbl-2"
+        "path": "/v2/tables/tbl-2"
       },
       "expect": {
         "status": 403,
@@ -128,7 +136,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-2/invitations"
+        "path": "/v2/tables/tbl-2/invitations"
       },
       "expect": {
         "status": 201,
@@ -145,7 +153,7 @@
       "actor": "organizer",
       "request": {
         "method": "DELETE",
-        "path": "/v1/tables/tbl-2/invitations/inv-3"
+        "path": "/v2/tables/tbl-2/invitations/inv-3"
       },
       "expect": {
         "status": 204
@@ -156,7 +164,7 @@
       "actor": "carol",
       "request": {
         "method": "POST",
-        "path": "/v1/invitations/accept",
+        "path": "/v2/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-3"
@@ -168,7 +176,7 @@
         "body": {
           "error": {
             "code": "not_found",
-            "message": "No matching resource was found."
+            "message": "Invitation token was not found."
           }
         }
       }
@@ -178,10 +186,10 @@
       "actor": "carol",
       "request": {
         "method": "POST",
-        "path": "/v1/invitations/accept",
+        "path": "/v2/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
-          "token": "unknown-invite-token"
+          "token": "unknown-invitation-token"
         }
       },
       "expect": {
@@ -190,7 +198,7 @@
         "body": {
           "error": {
             "code": "not_found",
-            "message": "No matching resource was found."
+            "message": "Invitation token was not found."
           }
         }
       }
@@ -200,7 +208,7 @@
       "actor": "organizer",
       "request": {
         "method": "GET",
-        "path": "/v1/tables/tbl-2/invitations"
+        "path": "/v2/tables/tbl-2/invitations"
       },
       "expect": {
         "status": 200,
@@ -221,7 +229,7 @@
       "actor": "organizer",
       "request": {
         "method": "DELETE",
-        "path": "/v1/tables/tbl-2/members/pt-organizer"
+        "path": "/v2/tables/tbl-2/members/pt-organizer"
       },
       "expect": {
         "status": 409,
@@ -238,11 +246,29 @@
       }
     },
     {
+      "name": "removing a non-member is not found",
+      "actor": "organizer",
+      "request": {
+        "method": "DELETE",
+        "path": "/v2/tables/tbl-2/members/pt-carol"
+      },
+      "expect": {
+        "status": 404,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "The target participant is not a table member."
+          }
+        }
+      }
+    },
+    {
       "name": "alice joins using active invitation",
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v1/invitations/accept",
+        "path": "/v2/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-2"
@@ -272,67 +298,16 @@
       }
     },
     {
-      "name": "organizer opens game before players join",
+      "name": "start with too few players is rejected",
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-2/games",
-        "body_schema": "CreateGameRequest",
+        "path": "/v2/tables/tbl-2/games",
+        "body_schema": "StartGameRequest",
         "body": {
-          "game_type": "rock_paper_scissors"
-        }
-      },
-      "expect": {
-        "status": 201,
-        "schema": "GameView",
-        "body": {
-          "game_id": "game-4",
-          "table_id": "tbl-2",
           "game_type": "rock_paper_scissors",
-          "status": "open",
-          "you": {
-            "participant_id": "pt-organizer",
-            "role": "observer"
-          },
-          "players": []
+          "organizer_participates": false
         }
-      }
-    },
-    {
-      "name": "organizer joins as first player",
-      "actor": "organizer",
-      "request": {
-        "method": "POST",
-        "path": "/v1/tables/tbl-2/games/game-4/players"
-      },
-      "expect": {
-        "status": 200,
-        "schema": "GameView",
-        "body": {
-          "game_id": "game-4",
-          "table_id": "tbl-2",
-          "game_type": "rock_paper_scissors",
-          "status": "open",
-          "you": {
-            "participant_id": "pt-organizer",
-            "role": "player"
-          },
-          "players": [
-            {
-              "participant_id": "pt-organizer",
-              "submitted": false,
-              "choice": null
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "start with one player is rejected",
-      "actor": "organizer",
-      "request": {
-        "method": "POST",
-        "path": "/v1/tables/tbl-2/games/game-4/start"
       },
       "expect": {
         "status": 409,
@@ -349,48 +324,101 @@
       }
     },
     {
-      "name": "alice joins as second player",
-      "actor": "alice",
+      "name": "start without explicit organizer participation is rejected",
+      "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-2/games/game-4/players"
+        "path": "/v2/tables/tbl-2/games",
+        "body": {
+          "game_type": "rock_paper_scissors"
+        }
       },
       "expect": {
-        "status": 200,
-        "schema": "GameView",
+        "status": 400,
+        "schema": "ErrorEnvelope",
         "body": {
-          "game_id": "game-4",
-          "table_id": "tbl-2",
-          "game_type": "rock_paper_scissors",
-          "status": "open",
-          "you": {
-            "participant_id": "pt-alice",
-            "role": "player"
-          },
-          "players": [
-            {
-              "participant_id": "pt-organizer",
-              "submitted": false,
-              "choice": null
-            },
-            {
-              "participant_id": "pt-alice",
-              "submitted": false,
-              "choice": null
-            }
-          ]
+          "error": {
+            "code": "invalid_request",
+            "message": "The request body does not satisfy the schema."
+          }
         }
       }
     },
     {
-      "name": "organizer starts game with two players",
-      "actor": "organizer",
+      "name": "bob joins using active invitation before launch",
+      "actor": "bob",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-2/games/game-4/start"
+        "path": "/v2/invitations/accept",
+        "body_schema": "AcceptInvitationRequest",
+        "body": {
+          "token": "invite-token-2"
+        }
       },
       "expect": {
         "status": 200,
+        "schema": "TableView",
+        "body": {
+          "table_id": "tbl-2",
+          "name": "Table",
+          "public_id": "B8C3",
+          "status": "open",
+          "organizer_id": "pt-organizer",
+          "members": [
+            {
+              "participant_id": "pt-organizer",
+              "role": "organizer"
+            },
+            {
+              "participant_id": "pt-alice",
+              "role": "member"
+            },
+            {
+              "participant_id": "pt-bob",
+              "role": "member"
+            }
+          ],
+          "current_game_id": null
+        }
+      }
+    },
+    {
+      "name": "unsupported game type is rejected",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v2/tables/tbl-2/games",
+        "body_schema": "StartGameRequest",
+        "body": {
+          "game_type": "chess",
+          "organizer_participates": false
+        }
+      },
+      "expect": {
+        "status": 400,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "invalid_request",
+            "message": "The requested game type is not supported."
+          }
+        }
+      }
+    },
+    {
+      "name": "organizer starts game with all ordinary members automatically enrolled",
+      "actor": "organizer",
+      "request": {
+        "method": "POST",
+        "path": "/v2/tables/tbl-2/games",
+        "body_schema": "StartGameRequest",
+        "body": {
+          "game_type": "rock_paper_scissors",
+          "organizer_participates": true
+        }
+      },
+      "expect": {
+        "status": 201,
         "schema": "GameView",
         "body": {
           "game_id": "game-4",
@@ -411,17 +439,26 @@
               "participant_id": "pt-alice",
               "submitted": false,
               "choice": null
+            },
+            {
+              "participant_id": "pt-bob",
+              "submitted": false,
+              "choice": null
             }
           ]
         }
       }
     },
     {
-      "name": "active player cannot be removed by organizer",
-      "actor": "organizer",
+      "name": "late table arrival during active game is rejected",
+      "actor": "dave",
       "request": {
-        "method": "DELETE",
-        "path": "/v1/tables/tbl-2/members/pt-alice"
+        "method": "POST",
+        "path": "/v2/invitations/accept",
+        "body_schema": "AcceptInvitationRequest",
+        "body": {
+          "token": "invite-token-2"
+        }
       },
       "expect": {
         "status": 409,
@@ -429,20 +466,67 @@
         "body": {
           "error": {
             "code": "conflict",
-            "message": "The member is playing an active game.",
+            "message": "A game is active at this table.",
             "details": {
-              "reason": "active_game_member"
+              "reason": "game_in_progress"
             }
           }
         }
       }
     },
     {
-      "name": "active player cannot leave table",
-      "actor": "alice",
+      "name": "organizer removes active player while minimum remains satisfied",
+      "actor": "organizer",
       "request": {
         "method": "DELETE",
-        "path": "/v1/tables/tbl-2/members/pt-alice"
+        "path": "/v2/tables/tbl-2/members/pt-alice"
+      },
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "name": "removed active player cannot read table",
+      "actor": "alice",
+      "request": {
+        "method": "GET",
+        "path": "/v2/tables/tbl-2"
+      },
+      "expect": {
+        "status": 403,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "not_a_member",
+            "message": "Requester is not a member of this table."
+          }
+        }
+      }
+    },
+    {
+      "name": "removed active player cannot read game",
+      "actor": "alice",
+      "request": {
+        "method": "GET",
+        "path": "/v2/tables/tbl-2/games/game-4"
+      },
+      "expect": {
+        "status": 403,
+        "schema": "ErrorEnvelope",
+        "body": {
+          "error": {
+            "code": "not_a_member",
+            "message": "Requester is not a member of this table."
+          }
+        }
+      }
+    },
+    {
+      "name": "departure that would violate minimum players is rejected",
+      "actor": "bob",
+      "request": {
+        "method": "DELETE",
+        "path": "/v2/tables/tbl-2/members/pt-bob"
       },
       "expect": {
         "status": 409,
@@ -463,7 +547,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-2/games/game-4/actions",
+        "path": "/v2/tables/tbl-2/games/game-4/actions",
         "body": {
           "game_type": "rock_paper_scissors",
           "action": "choose",
@@ -483,10 +567,10 @@
     },
     {
       "name": "missing choice is rejected",
-      "actor": "alice",
+      "actor": "bob",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-2/games/game-4/actions",
+        "path": "/v2/tables/tbl-2/games/game-4/actions",
         "body": {
           "game_type": "rock_paper_scissors",
           "action": "choose"
@@ -505,10 +589,10 @@
     },
     {
       "name": "missing game_type discriminator is rejected",
-      "actor": "organizer",
+      "actor": "bob",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-2/games/game-4/actions",
+        "path": "/v2/tables/tbl-2/games/game-4/actions",
         "body": {
           "action": "choose",
           "choice": "rock"
@@ -530,7 +614,7 @@
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-2/games/game-4/cancel"
+        "path": "/v2/tables/tbl-2/games/game-4/cancel"
       },
       "expect": {
         "status": 200,
@@ -551,7 +635,7 @@
               "choice": null
             },
             {
-              "participant_id": "pt-alice",
+              "participant_id": "pt-bob",
               "submitted": false,
               "choice": null
             }
@@ -560,33 +644,11 @@
       }
     },
     {
-      "name": "unsupported game type is rejected",
-      "actor": "organizer",
-      "request": {
-        "method": "POST",
-        "path": "/v1/tables/tbl-2/games",
-        "body_schema": "CreateGameRequest",
-        "body": {
-          "game_type": "chess"
-        }
-      },
-      "expect": {
-        "status": 400,
-        "schema": "ErrorEnvelope",
-        "body": {
-          "error": {
-            "code": "invalid_request",
-            "message": "The requested game type is not supported."
-          }
-        }
-      }
-    },
-    {
       "name": "second cancellation is rejected",
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-2/games/game-4/cancel"
+        "path": "/v2/tables/tbl-2/games/game-4/cancel"
       },
       "expect": {
         "status": 409,
@@ -603,11 +665,11 @@
       }
     },
     {
-      "name": "non-organizer cannot close table",
-      "actor": "alice",
+      "name": "non-organizer member cannot close table",
+      "actor": "bob",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-2/close"
+        "path": "/v2/tables/tbl-2/close"
       },
       "expect": {
         "status": 403,
@@ -621,22 +683,22 @@
       }
     },
     {
-      "name": "organizer removes member after game cancellation",
-      "actor": "organizer",
+      "name": "member leaves after game cancellation",
+      "actor": "bob",
       "request": {
         "method": "DELETE",
-        "path": "/v1/tables/tbl-2/members/pt-alice"
+        "path": "/v2/tables/tbl-2/members/pt-bob"
       },
       "expect": {
         "status": 204
       }
     },
     {
-      "name": "removed member cannot read table",
-      "actor": "alice",
+      "name": "departed member cannot read table",
+      "actor": "bob",
       "request": {
         "method": "GET",
-        "path": "/v1/tables/tbl-2"
+        "path": "/v2/tables/tbl-2"
       },
       "expect": {
         "status": 403,
@@ -651,10 +713,10 @@
     },
     {
       "name": "non-member cannot remove another member",
-      "actor": "carol",
+      "actor": "dave",
       "request": {
         "method": "DELETE",
-        "path": "/v1/tables/tbl-2/members/pt-alice"
+        "path": "/v2/tables/tbl-2/members/pt-bob"
       },
       "expect": {
         "status": 403,
@@ -672,7 +734,7 @@
       "actor": "organizer",
       "request": {
         "method": "GET",
-        "path": "/v1/tables/tbl-unknown"
+        "path": "/v2/tables/tbl-unknown"
       },
       "expect": {
         "status": 404,
@@ -680,7 +742,7 @@
         "body": {
           "error": {
             "code": "not_found",
-            "message": "No matching resource was found."
+            "message": "The table was not found."
           }
         }
       }
@@ -690,7 +752,7 @@
       "actor": "organizer",
       "request": {
         "method": "GET",
-        "path": "/v1/tables/tbl-2/games/game-unknown"
+        "path": "/v2/tables/tbl-2/games/game-unknown"
       },
       "expect": {
         "status": 404,
@@ -698,17 +760,17 @@
         "body": {
           "error": {
             "code": "not_found",
-            "message": "No matching resource was found."
+            "message": "The game was not found."
           }
         }
       }
     },
     {
-      "name": "organizer closes table after removing member",
+      "name": "organizer closes table after membership changes",
       "actor": "organizer",
       "request": {
         "method": "POST",
-        "path": "/v1/tables/tbl-2/close"
+        "path": "/v2/tables/tbl-2/close"
       },
       "expect": {
         "status": 200,
