@@ -725,7 +725,7 @@ def validate_profile_artifact(
     openapi: dict[str, Any],
     validator: SchemaValidator,
 ) -> list[str]:
-    """Validate the bundled RPS host-side profile artifact using generic request schemas."""
+    """Validate the RPS reference host-side profile artifact using generic request schemas."""
     errors: list[str] = []
     if not isinstance(document, dict):
         return ["profiles/rock_paper_scissors.json: artifact must be a JSON object"]
@@ -1575,7 +1575,7 @@ def main() -> int:
         f"{total_steps} scenario steps"
     )
     print(
-        "OK: contract layers are separated, bundled RPS profile artifact uses generic request content only, "
+        "OK: contract layers are separated, RPS reference profile artifact uses generic request content only, "
         "unknown error values are accepted, and coverage includes generic request/response visibility, "
         "explicit recipients, host participation cases, idempotent retry, locked responses, stale late retry "
         "rejection, distinct close/reveal/cancel semantics, atomic reveal, cancellation without disclosure, "
