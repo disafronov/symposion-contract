@@ -30,7 +30,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables"
+        "path": "/api/v3/tables"
       },
       "expect": {
         "status": 201,
@@ -55,7 +55,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/invitations"
+        "path": "/api/v3/tables/tbl-1/invitations"
       },
       "expect": {
         "status": 201,
@@ -72,7 +72,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v3/invitations/accept",
+        "path": "/api/v3/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-1"
@@ -105,7 +105,7 @@
       "actor": "bob",
       "request": {
         "method": "POST",
-        "path": "/v3/invitations/accept",
+        "path": "/api/v3/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-1"
@@ -142,7 +142,7 @@
       "actor": "carol",
       "request": {
         "method": "POST",
-        "path": "/v3/invitations/accept",
+        "path": "/api/v3/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-1"
@@ -183,7 +183,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/requests",
+        "path": "/api/v3/tables/tbl-1/requests",
         "body_schema": "CreateRequestRequest",
         "body": {
           "title": "Dinner choice",
@@ -280,7 +280,7 @@
       "actor": "carol",
       "request": {
         "method": "GET",
-        "path": "/v3/tables/tbl-1/requests/req-manual-1"
+        "path": "/api/v3/tables/tbl-1/requests/req-manual-1"
       },
       "expect": {
         "status": 403,
@@ -298,7 +298,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/requests/req-manual-1/responses",
+        "path": "/api/v3/tables/tbl-1/requests/req-manual-1/responses",
         "body_schema": "SubmitResponseRequest",
         "body": {
           "content": {
@@ -323,7 +323,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/requests/req-manual-1/responses",
+        "path": "/api/v3/tables/tbl-1/requests/req-manual-1/responses",
         "body_schema": "SubmitResponseRequest",
         "body": {
           "content": {
@@ -397,7 +397,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/requests/req-manual-1/responses",
+        "path": "/api/v3/tables/tbl-1/requests/req-manual-1/responses",
         "body_schema": "SubmitResponseRequest",
         "body": {
           "content": {
@@ -471,7 +471,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/requests/req-manual-1/responses",
+        "path": "/api/v3/tables/tbl-1/requests/req-manual-1/responses",
         "body_schema": "SubmitResponseRequest",
         "body": {
           "content": {
@@ -499,7 +499,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/requests/req-manual-1/responses",
+        "path": "/api/v3/tables/tbl-1/requests/req-manual-1/responses",
         "body_schema": "SubmitResponseRequest",
         "body": {
           "content": {
@@ -523,7 +523,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/requests/req-manual-1/responses",
+        "path": "/api/v3/tables/tbl-1/requests/req-manual-1/responses",
         "body_schema": "SubmitResponseRequest",
         "body": {
           "content": {
@@ -548,7 +548,7 @@
       "actor": "dave",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/requests/req-manual-1/responses",
+        "path": "/api/v3/tables/tbl-1/requests/req-manual-1/responses",
         "body_schema": "SubmitResponseRequest",
         "body": {
           "content": {
@@ -573,7 +573,7 @@
       "actor": "bob",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/requests/req-manual-1/responses",
+        "path": "/api/v3/tables/tbl-1/requests/req-manual-1/responses",
         "body_schema": "SubmitResponseRequest",
         "body": {
           "content": {
@@ -647,7 +647,7 @@
       "actor": "host",
       "request": {
         "method": "GET",
-        "path": "/v3/tables/tbl-1/requests/req-manual-1"
+        "path": "/api/v3/tables/tbl-1/requests/req-manual-1"
       },
       "expect": {
         "status": 200,
@@ -711,7 +711,7 @@
       "actor": "host",
       "request": {
         "method": "GET",
-        "path": "/v3/tables/tbl-1/requests"
+        "path": "/api/v3/tables/tbl-1/requests"
       },
       "expect": {
         "status": 200,
@@ -738,7 +738,7 @@
       "actor": "carol",
       "request": {
         "method": "GET",
-        "path": "/v3/tables/tbl-1/requests"
+        "path": "/api/v3/tables/tbl-1/requests"
       },
       "expect": {
         "status": 200,
@@ -753,7 +753,7 @@
       "actor": "alice",
       "request": {
         "method": "GET",
-        "path": "/v3/tables/tbl-1/requests"
+        "path": "/api/v3/tables/tbl-1/requests"
       },
       "expect": {
         "status": 200,
@@ -780,7 +780,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/requests/req-manual-1/close"
+        "path": "/api/v3/tables/tbl-1/requests/req-manual-1/close"
       },
       "expect": {
         "status": 200,
@@ -844,7 +844,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/requests/req-manual-1/close"
+        "path": "/api/v3/tables/tbl-1/requests/req-manual-1/close"
       },
       "expect": {
         "status": 200,
@@ -908,7 +908,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/requests/req-manual-1/responses",
+        "path": "/api/v3/tables/tbl-1/requests/req-manual-1/responses",
         "body_schema": "SubmitResponseRequest",
         "body": {
           "content": {
@@ -936,7 +936,7 @@
       "actor": "bob",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/requests/req-manual-1/reveal"
+        "path": "/api/v3/tables/tbl-1/requests/req-manual-1/reveal"
       },
       "expect": {
         "status": 403,
@@ -954,7 +954,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/requests/req-manual-1/reveal"
+        "path": "/api/v3/tables/tbl-1/requests/req-manual-1/reveal"
       },
       "expect": {
         "status": 200,
@@ -1024,7 +1024,7 @@
       "actor": "bob",
       "request": {
         "method": "GET",
-        "path": "/v3/tables/tbl-1/requests/req-manual-1"
+        "path": "/api/v3/tables/tbl-1/requests/req-manual-1"
       },
       "expect": {
         "status": 200,
@@ -1094,7 +1094,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/requests/req-manual-1/cancel"
+        "path": "/api/v3/tables/tbl-1/requests/req-manual-1/cancel"
       },
       "expect": {
         "status": 409,
@@ -1115,7 +1115,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/requests",
+        "path": "/api/v3/tables/tbl-1/requests",
         "body_schema": "CreateRequestRequest",
         "body": {
           "title": "Secret note",
@@ -1182,7 +1182,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/requests/req-secret-1/responses",
+        "path": "/api/v3/tables/tbl-1/requests/req-secret-1/responses",
         "body_schema": "SubmitResponseRequest",
         "body": {
           "content": {
@@ -1239,7 +1239,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/requests/req-secret-1/responses",
+        "path": "/api/v3/tables/tbl-1/requests/req-secret-1/responses",
         "body_schema": "SubmitResponseRequest",
         "body": {
           "content": {
@@ -1296,7 +1296,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/requests/req-secret-1/cancel"
+        "path": "/api/v3/tables/tbl-1/requests/req-secret-1/cancel"
       },
       "expect": {
         "status": 200,
@@ -1347,7 +1347,7 @@
       "actor": "alice",
       "request": {
         "method": "GET",
-        "path": "/v3/tables/tbl-1/requests/req-secret-1"
+        "path": "/api/v3/tables/tbl-1/requests/req-secret-1"
       },
       "expect": {
         "status": 200,
@@ -1398,7 +1398,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/requests/req-secret-1/cancel"
+        "path": "/api/v3/tables/tbl-1/requests/req-secret-1/cancel"
       },
       "expect": {
         "status": 200,
@@ -1449,7 +1449,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/requests/req-secret-1/reveal"
+        "path": "/api/v3/tables/tbl-1/requests/req-secret-1/reveal"
       },
       "expect": {
         "status": 409,
@@ -1470,7 +1470,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/requests/req-secret-1/responses",
+        "path": "/api/v3/tables/tbl-1/requests/req-secret-1/responses",
         "body_schema": "SubmitResponseRequest",
         "body": {
           "content": {
@@ -1497,7 +1497,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/requests",
+        "path": "/api/v3/tables/tbl-1/requests",
         "body_schema": "CreateRequestRequest",
         "body": {
           "title": "Attendance",
@@ -1582,7 +1582,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/close"
+        "path": "/api/v3/tables/tbl-1/close"
       },
       "expect": {
         "status": 200,
@@ -1619,7 +1619,7 @@
       "actor": "host",
       "request": {
         "method": "GET",
-        "path": "/v3/tables/tbl-1/requests/req-open-1"
+        "path": "/api/v3/tables/tbl-1/requests/req-open-1"
       },
       "expect": {
         "status": 200,
@@ -1677,7 +1677,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/requests",
+        "path": "/api/v3/tables/tbl-1/requests",
         "body_schema": "CreateRequestRequest",
         "body": {
           "title": "After close",
@@ -1715,7 +1715,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-1/requests/req-open-1/responses",
+        "path": "/api/v3/tables/tbl-1/requests/req-open-1/responses",
         "body_schema": "SubmitResponseRequest",
         "body": {
           "content": {
@@ -1742,7 +1742,7 @@
       "actor": "alice",
       "request": {
         "method": "GET",
-        "path": "/v3/tables/tbl-1/requests/req-manual-1"
+        "path": "/api/v3/tables/tbl-1/requests/req-manual-1"
       },
       "expect": {
         "status": 200,

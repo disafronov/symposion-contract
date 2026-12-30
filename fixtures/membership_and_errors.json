@@ -30,7 +30,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables"
+        "path": "/api/v3/tables"
       },
       "expect": {
         "status": 201,
@@ -55,7 +55,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-2/invitations"
+        "path": "/api/v3/tables/tbl-2/invitations"
       },
       "expect": {
         "status": 201,
@@ -72,7 +72,7 @@
       "actor": "carol",
       "request": {
         "method": "POST",
-        "path": "/v3/invitations/accept",
+        "path": "/api/v3/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-2"
@@ -105,7 +105,7 @@
       "actor": "carol",
       "request": {
         "method": "DELETE",
-        "path": "/v3/tables/tbl-2/members/pt-carol"
+        "path": "/api/v3/tables/tbl-2/members/pt-carol"
       },
       "expect": {
         "status": 204
@@ -116,7 +116,7 @@
       "actor": "carol",
       "request": {
         "method": "GET",
-        "path": "/v3/tables/tbl-2"
+        "path": "/api/v3/tables/tbl-2"
       },
       "expect": {
         "status": 403,
@@ -134,7 +134,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-2/invitations"
+        "path": "/api/v3/tables/tbl-2/invitations"
       },
       "expect": {
         "status": 201,
@@ -151,7 +151,7 @@
       "actor": "host",
       "request": {
         "method": "DELETE",
-        "path": "/v3/tables/tbl-2/invitations/inv-3"
+        "path": "/api/v3/tables/tbl-2/invitations/inv-3"
       },
       "expect": {
         "status": 204
@@ -162,7 +162,7 @@
       "actor": "carol",
       "request": {
         "method": "POST",
-        "path": "/v3/invitations/accept",
+        "path": "/api/v3/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-3"
@@ -184,7 +184,7 @@
       "actor": "carol",
       "request": {
         "method": "POST",
-        "path": "/v3/invitations/accept",
+        "path": "/api/v3/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "unknown-invitation-token"
@@ -206,7 +206,7 @@
       "actor": "host",
       "request": {
         "method": "GET",
-        "path": "/v3/tables/tbl-2/invitations"
+        "path": "/api/v3/tables/tbl-2/invitations"
       },
       "expect": {
         "status": 200,
@@ -227,7 +227,7 @@
       "actor": "host",
       "request": {
         "method": "DELETE",
-        "path": "/v3/tables/tbl-2/members/pt-host"
+        "path": "/api/v3/tables/tbl-2/members/pt-host"
       },
       "expect": {
         "status": 409,
@@ -248,7 +248,7 @@
       "actor": "host",
       "request": {
         "method": "DELETE",
-        "path": "/v3/tables/tbl-2/members/pt-carol"
+        "path": "/api/v3/tables/tbl-2/members/pt-carol"
       },
       "expect": {
         "status": 404,
@@ -266,7 +266,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v3/invitations/accept",
+        "path": "/api/v3/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-2"
@@ -299,7 +299,7 @@
       "actor": "bob",
       "request": {
         "method": "POST",
-        "path": "/v3/invitations/accept",
+        "path": "/api/v3/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-2"
@@ -336,7 +336,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-2/requests",
+        "path": "/api/v3/tables/tbl-2/requests",
         "body": {
           "title": "Unsupported field",
           "content": "Choose a number.",
@@ -369,7 +369,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-2/requests",
+        "path": "/api/v3/tables/tbl-2/requests",
         "body_schema": "CreateRequestRequest",
         "body": {
           "title": "Bad recipient",
@@ -404,7 +404,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-2/requests",
+        "path": "/api/v3/tables/tbl-2/requests",
         "body_schema": "CreateRequestRequest",
         "body": {
           "title": "Duplicate recipient",
@@ -440,7 +440,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-2/requests",
+        "path": "/api/v3/tables/tbl-2/requests",
         "body_schema": "CreateRequestRequest",
         "body": {
           "title": "Membership snapshot",
@@ -507,7 +507,7 @@
       "actor": "bob",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-2/requests/req-membership-1/responses",
+        "path": "/api/v3/tables/tbl-2/requests/req-membership-1/responses",
         "body_schema": "SubmitResponseRequest",
         "body": {
           "content": {
@@ -564,7 +564,7 @@
       "actor": "host",
       "request": {
         "method": "DELETE",
-        "path": "/v3/tables/tbl-2/members/pt-bob"
+        "path": "/api/v3/tables/tbl-2/members/pt-bob"
       },
       "expect": {
         "status": 204
@@ -575,7 +575,7 @@
       "actor": "bob",
       "request": {
         "method": "GET",
-        "path": "/v3/tables/tbl-2/requests/req-membership-1"
+        "path": "/api/v3/tables/tbl-2/requests/req-membership-1"
       },
       "expect": {
         "status": 403,
@@ -593,7 +593,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-2/requests/req-membership-1/reveal"
+        "path": "/api/v3/tables/tbl-2/requests/req-membership-1/reveal"
       },
       "expect": {
         "status": 200,
@@ -644,7 +644,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-2/close"
+        "path": "/api/v3/tables/tbl-2/close"
       },
       "expect": {
         "status": 403,
@@ -662,7 +662,7 @@
       "actor": "alice",
       "request": {
         "method": "DELETE",
-        "path": "/v3/tables/tbl-2/members/pt-alice"
+        "path": "/api/v3/tables/tbl-2/members/pt-alice"
       },
       "expect": {
         "status": 204
@@ -673,7 +673,7 @@
       "actor": "alice",
       "request": {
         "method": "GET",
-        "path": "/v3/tables/tbl-2"
+        "path": "/api/v3/tables/tbl-2"
       },
       "expect": {
         "status": 403,
@@ -691,7 +691,7 @@
       "actor": "dave",
       "request": {
         "method": "DELETE",
-        "path": "/v3/tables/tbl-2/members/pt-alice"
+        "path": "/api/v3/tables/tbl-2/members/pt-alice"
       },
       "expect": {
         "status": 403,
@@ -709,7 +709,7 @@
       "actor": "host",
       "request": {
         "method": "GET",
-        "path": "/v3/tables/tbl-unknown"
+        "path": "/api/v3/tables/tbl-unknown"
       },
       "expect": {
         "status": 404,
@@ -727,7 +727,7 @@
       "actor": "host",
       "request": {
         "method": "GET",
-        "path": "/v3/tables/tbl-2/requests/req-unknown"
+        "path": "/api/v3/tables/tbl-2/requests/req-unknown"
       },
       "expect": {
         "status": 404,
@@ -745,7 +745,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-2/close"
+        "path": "/api/v3/tables/tbl-2/close"
       },
       "expect": {
         "status": 200,

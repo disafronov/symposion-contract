@@ -3,12 +3,13 @@
 
 The validator uses only the Python standard library. It validates fixture
 payloads against the schemas in protocol/openapi.json, checks OpenAPI
-references and endpoint coverage, verifies the table and generic
-request/response architecture, checks compatibility with unknown error values,
-and enforces protocol invariants such as explicit recipients, typed fields,
-response locking, visibility filtering, distinct close/reveal/cancel
-semantics, atomic reveal, cancellation without disclosure, no cross-request
-leakage, reconnect, consecutive requests and table closure behavior.
+references, the reserved /api namespace and endpoint coverage, verifies the
+table and generic request/response architecture, checks compatibility with
+unknown error values, and enforces protocol invariants such as explicit
+recipients, typed fields, response locking, visibility filtering, distinct
+close/reveal/cancel semantics, atomic reveal, cancellation without disclosure,
+no cross-request leakage, reconnect, consecutive requests and table closure
+behavior.
 """
 
 from __future__ import annotations
@@ -37,24 +38,24 @@ STALE_LIFECYCLE_FIXTURES = {
 }
 
 EXPECTED_OPERATIONS = {
-    ("/v3/protocol", "get"),
-    ("/v3/tables", "get"),
-    ("/v3/tables", "post"),
-    ("/v3/tables/{table_id}", "get"),
-    ("/v3/tables/{table_id}/rename", "post"),
-    ("/v3/tables/{table_id}/invitations", "post"),
-    ("/v3/tables/{table_id}/invitations", "get"),
-    ("/v3/tables/{table_id}/invitations/{invitation_id}", "delete"),
-    ("/v3/invitations/accept", "post"),
-    ("/v3/tables/{table_id}/members/{participant_id}", "delete"),
-    ("/v3/tables/{table_id}/close", "post"),
-    ("/v3/tables/{table_id}/requests", "get"),
-    ("/v3/tables/{table_id}/requests", "post"),
-    ("/v3/tables/{table_id}/requests/{request_id}", "get"),
-    ("/v3/tables/{table_id}/requests/{request_id}/responses", "post"),
-    ("/v3/tables/{table_id}/requests/{request_id}/close", "post"),
-    ("/v3/tables/{table_id}/requests/{request_id}/reveal", "post"),
-    ("/v3/tables/{table_id}/requests/{request_id}/cancel", "post"),
+    ("/api/v3/protocol", "get"),
+    ("/api/v3/tables", "get"),
+    ("/api/v3/tables", "post"),
+    ("/api/v3/tables/{table_id}", "get"),
+    ("/api/v3/tables/{table_id}/rename", "post"),
+    ("/api/v3/tables/{table_id}/invitations", "post"),
+    ("/api/v3/tables/{table_id}/invitations", "get"),
+    ("/api/v3/tables/{table_id}/invitations/{invitation_id}", "delete"),
+    ("/api/v3/invitations/accept", "post"),
+    ("/api/v3/tables/{table_id}/members/{participant_id}", "delete"),
+    ("/api/v3/tables/{table_id}/close", "post"),
+    ("/api/v3/tables/{table_id}/requests", "get"),
+    ("/api/v3/tables/{table_id}/requests", "post"),
+    ("/api/v3/tables/{table_id}/requests/{request_id}", "get"),
+    ("/api/v3/tables/{table_id}/requests/{request_id}/responses", "post"),
+    ("/api/v3/tables/{table_id}/requests/{request_id}/close", "post"),
+    ("/api/v3/tables/{table_id}/requests/{request_id}/reveal", "post"),
+    ("/api/v3/tables/{table_id}/requests/{request_id}/cancel", "post"),
 }
 
 ANNOTATION_KEYWORDS = {"description", "title", "discriminator", "x-known-values"}
@@ -322,8 +323,8 @@ def validate_openapi(document: dict[str, Any]) -> tuple[list[str], dict[str, int
     operation_ids: set[str] = set()
     http_methods = {"get", "post", "delete", "put", "patch"}
     for path, path_item in paths.items():
-        if not path.startswith("/v3/"):
-            errors.append(f"openapi.json: path {path!r} must be under /v3/")
+        if not path.startswith("/api/v3/"):
+            errors.append(f"openapi.json: path {path!r} must be under /api/v3/")
         if any(segment in path for segment in ("/games", "/players", "/profiles", "/rps")):
             errors.append(f"openapi.json: path {path!r} must not define game, player, profile or RPS endpoints")
         if path.endswith("/start"):
@@ -572,16 +573,16 @@ def validate_architecture(document: dict[str, Any], validator: SchemaValidator) 
 
     paths = document.get("paths", {})
     table_operation_paths = [
-        ("/v3/tables", "get"),
-        ("/v3/tables", "post"),
-        ("/v3/tables/{table_id}", "get"),
-        ("/v3/tables/{table_id}/rename", "post"),
-        ("/v3/tables/{table_id}/invitations", "post"),
-        ("/v3/tables/{table_id}/invitations", "get"),
-        ("/v3/tables/{table_id}/invitations/{invitation_id}", "delete"),
-        ("/v3/invitations/accept", "post"),
-        ("/v3/tables/{table_id}/members/{participant_id}", "delete"),
-        ("/v3/tables/{table_id}/close", "post"),
+        ("/api/v3/tables", "get"),
+        ("/api/v3/tables", "post"),
+        ("/api/v3/tables/{table_id}", "get"),
+        ("/api/v3/tables/{table_id}/rename", "post"),
+        ("/api/v3/tables/{table_id}/invitations", "post"),
+        ("/api/v3/tables/{table_id}/invitations", "get"),
+        ("/api/v3/tables/{table_id}/invitations/{invitation_id}", "delete"),
+        ("/api/v3/invitations/accept", "post"),
+        ("/api/v3/tables/{table_id}/members/{participant_id}", "delete"),
+        ("/api/v3/tables/{table_id}/close", "post"),
     ]
     request_schema_names = set(request_schemas)
 
@@ -600,13 +601,13 @@ def validate_architecture(document: dict[str, Any], validator: SchemaValidator) 
             errors.append(f"openapi.json: table operation {method.upper()} {path} must not reference request schemas")
 
     request_operations = [
-        ("/v3/tables/{table_id}/requests", "post", "CreateRequestRequest"),
-        ("/v3/tables/{table_id}/requests", "get", "RequestList"),
-        ("/v3/tables/{table_id}/requests/{request_id}", "get", "RequestView"),
-        ("/v3/tables/{table_id}/requests/{request_id}/responses", "post", "SubmitResponseRequest"),
-        ("/v3/tables/{table_id}/requests/{request_id}/close", "post", None),
-        ("/v3/tables/{table_id}/requests/{request_id}/reveal", "post", None),
-        ("/v3/tables/{table_id}/requests/{request_id}/cancel", "post", None),
+        ("/api/v3/tables/{table_id}/requests", "post", "CreateRequestRequest"),
+        ("/api/v3/tables/{table_id}/requests", "get", "RequestList"),
+        ("/api/v3/tables/{table_id}/requests/{request_id}", "get", "RequestView"),
+        ("/api/v3/tables/{table_id}/requests/{request_id}/responses", "post", "SubmitResponseRequest"),
+        ("/api/v3/tables/{table_id}/requests/{request_id}/close", "post", None),
+        ("/api/v3/tables/{table_id}/requests/{request_id}/reveal", "post", None),
+        ("/api/v3/tables/{table_id}/requests/{request_id}/cancel", "post", None),
     ]
     for path, method, schema_name in request_operations:
         operation = paths.get(path, {}).get(method)
@@ -1133,10 +1134,12 @@ def validate_scenario(
             fail(f"{step_name}: unsupported method {method!r}")
             continue
         method = method.upper()
-        if not isinstance(req_path, str) or not req_path.startswith("/v3/"):
-            fail(f"{step_name}: path must start with /v3/")
+        if not isinstance(req_path, str) or not req_path.startswith("/api/v3/"):
+            fail(f"{step_name}: path must start with /api/v3/")
             continue
-        path_parts = req_path.strip("/").split("/")
+        # Drop the reserved /api prefix so positional checks keep using the
+        # wire-versioned path segments (for example v3/tables/{table_id}).
+        path_parts = req_path.strip("/").split("/")[1:]
 
         if "body_schema" in request:
             schema_name = request["body_schema"]
@@ -1210,7 +1213,7 @@ def validate_scenario(
                 if response_body.get("name") != request_body.get("name"):
                     fail(f"{step_name}: rename response name must match the requested name")
 
-        if method == "GET" and req_path == "/v3/tables" and status == 200:
+        if method == "GET" and req_path == "/api/v3/tables" and status == 200:
             coverage.table_listing_seen = True
             if isinstance(response_body, dict) and response_body.get("tables") == []:
                 coverage.table_listing_empty_seen = True
