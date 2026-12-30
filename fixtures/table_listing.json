@@ -26,7 +26,7 @@
       "actor": null,
       "request": {
         "method": "GET",
-        "path": "/v3/tables"
+        "path": "/api/v3/tables"
       },
       "expect": {
         "status": 401,
@@ -44,7 +44,7 @@
       "actor": "host",
       "request": {
         "method": "GET",
-        "path": "/v3/tables"
+        "path": "/api/v3/tables"
       },
       "expect": {
         "status": 200,
@@ -59,7 +59,7 @@
       "actor": "dave",
       "request": {
         "method": "GET",
-        "path": "/v3/tables"
+        "path": "/api/v3/tables"
       },
       "expect": {
         "status": 200,
@@ -74,7 +74,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables"
+        "path": "/api/v3/tables"
       },
       "expect": {
         "status": 201,
@@ -99,7 +99,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables"
+        "path": "/api/v3/tables"
       },
       "expect": {
         "status": 201,
@@ -124,7 +124,7 @@
       "actor": "host",
       "request": {
         "method": "GET",
-        "path": "/v3/tables"
+        "path": "/api/v3/tables"
       },
       "expect": {
         "status": 200,
@@ -166,7 +166,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-list/invitations"
+        "path": "/api/v3/tables/tbl-list/invitations"
       },
       "expect": {
         "status": 201,
@@ -183,7 +183,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v3/invitations/accept",
+        "path": "/api/v3/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-list"
@@ -216,7 +216,7 @@
       "actor": "bob",
       "request": {
         "method": "POST",
-        "path": "/v3/invitations/accept",
+        "path": "/api/v3/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-list"
@@ -253,7 +253,7 @@
       "actor": "alice",
       "request": {
         "method": "GET",
-        "path": "/v3/tables"
+        "path": "/api/v3/tables"
       },
       "expect": {
         "status": 200,
@@ -290,7 +290,7 @@
       "actor": "bob",
       "request": {
         "method": "GET",
-        "path": "/v3/tables"
+        "path": "/api/v3/tables"
       },
       "expect": {
         "status": 200,
@@ -327,7 +327,7 @@
       "actor": "dave",
       "request": {
         "method": "GET",
-        "path": "/v3/tables"
+        "path": "/api/v3/tables"
       },
       "expect": {
         "status": 200,
@@ -342,7 +342,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-list/requests",
+        "path": "/api/v3/tables/tbl-list/requests",
         "body_schema": "CreateRequestRequest",
         "body": {
           "title": "Attendance",
@@ -427,7 +427,7 @@
       "actor": "host",
       "request": {
         "method": "GET",
-        "path": "/v3/tables"
+        "path": "/api/v3/tables"
       },
       "expect": {
         "status": 200,
@@ -477,7 +477,7 @@
       "actor": "alice",
       "request": {
         "method": "DELETE",
-        "path": "/v3/tables/tbl-list/members/pt-alice"
+        "path": "/api/v3/tables/tbl-list/members/pt-alice"
       },
       "expect": {
         "status": 204
@@ -488,7 +488,7 @@
       "actor": "alice",
       "request": {
         "method": "GET",
-        "path": "/v3/tables"
+        "path": "/api/v3/tables"
       },
       "expect": {
         "status": 200,
@@ -503,7 +503,7 @@
       "actor": "bob",
       "request": {
         "method": "GET",
-        "path": "/v3/tables"
+        "path": "/api/v3/tables"
       },
       "expect": {
         "status": 200,
@@ -536,7 +536,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-list/close"
+        "path": "/api/v3/tables/tbl-list/close"
       },
       "expect": {
         "status": 200,
@@ -565,7 +565,7 @@
       "actor": "host",
       "request": {
         "method": "GET",
-        "path": "/v3/tables"
+        "path": "/api/v3/tables"
       },
       "expect": {
         "status": 200,
@@ -594,7 +594,7 @@
       "actor": "bob",
       "request": {
         "method": "GET",
-        "path": "/v3/tables"
+        "path": "/api/v3/tables"
       },
       "expect": {
         "status": 200,

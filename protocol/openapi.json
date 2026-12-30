@@ -3,7 +3,7 @@
   "info": {
     "title": "Symposion wire protocol",
     "version": "3.0.0",
-    "description": "Machine-readable Symposion wire contract version 3. It separates the table contract from the generic request/response contract. Host-side profiles such as the permanent free rock-paper-scissors reference profile are separate host-side artifacts composed from these generic endpoints and have no wire discriminator. Normative semantics are in protocol/PROTOCOL.md."
+    "description": "Machine-readable Symposion wire contract version 3. Application HTTP API routes are served under the reserved /api namespace, with wire version 3 endpoints under /api/v3; operational /healthz and /readyz endpoints remain outside /api, and the existing /api/v1/auth/telegram authentication integration route is preserved. It separates the table contract from the generic request/response contract. Host-side profiles such as the permanent free rock-paper-scissors reference profile are separate host-side artifacts composed from these generic endpoints and have no wire discriminator. Normative semantics are in protocol/PROTOCOL.md."
   },
   "servers": [
     {
@@ -30,7 +30,7 @@
     }
   ],
   "paths": {
-    "/v3/protocol": {
+    "/api/v3/protocol": {
       "get": {
         "tags": [
           "meta"
@@ -52,7 +52,7 @@
         }
       }
     },
-    "/v3/tables": {
+    "/api/v3/tables": {
       "get": {
         "tags": [
           "tables"
@@ -100,7 +100,7 @@
         }
       }
     },
-    "/v3/tables/{table_id}": {
+    "/api/v3/tables/{table_id}": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -136,7 +136,7 @@
         }
       }
     },
-    "/v3/tables/{table_id}/rename": {
+    "/api/v3/tables/{table_id}/rename": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -188,7 +188,7 @@
         }
       }
     },
-    "/v3/tables/{table_id}/invitations": {
+    "/api/v3/tables/{table_id}/invitations": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -256,7 +256,7 @@
         }
       }
     },
-    "/v3/tables/{table_id}/invitations/{invitation_id}": {
+    "/api/v3/tables/{table_id}/invitations/{invitation_id}": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -291,7 +291,7 @@
         }
       }
     },
-    "/v3/invitations/accept": {
+    "/api/v3/invitations/accept": {
       "post": {
         "tags": [
           "tables"
@@ -335,7 +335,7 @@
         }
       }
     },
-    "/v3/tables/{table_id}/members/{participant_id}": {
+    "/api/v3/tables/{table_id}/members/{participant_id}": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -370,7 +370,7 @@
         }
       }
     },
-    "/v3/tables/{table_id}/close": {
+    "/api/v3/tables/{table_id}/close": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -406,7 +406,7 @@
         }
       }
     },
-    "/v3/tables/{table_id}/requests": {
+    "/api/v3/tables/{table_id}/requests": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -487,7 +487,7 @@
         }
       }
     },
-    "/v3/tables/{table_id}/requests/{request_id}": {
+    "/api/v3/tables/{table_id}/requests/{request_id}": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -526,7 +526,7 @@
         }
       }
     },
-    "/v3/tables/{table_id}/requests/{request_id}/responses": {
+    "/api/v3/tables/{table_id}/requests/{request_id}/responses": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -581,7 +581,7 @@
         }
       }
     },
-    "/v3/tables/{table_id}/requests/{request_id}/close": {
+    "/api/v3/tables/{table_id}/requests/{request_id}/close": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -623,7 +623,7 @@
         }
       }
     },
-    "/v3/tables/{table_id}/requests/{request_id}/reveal": {
+    "/api/v3/tables/{table_id}/requests/{request_id}/reveal": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"
@@ -665,7 +665,7 @@
         }
       }
     },
-    "/v3/tables/{table_id}/requests/{request_id}/cancel": {
+    "/api/v3/tables/{table_id}/requests/{request_id}/cancel": {
       "parameters": [
         {
           "$ref": "#/components/parameters/TableId"

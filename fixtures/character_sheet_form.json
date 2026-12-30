@@ -22,7 +22,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables"
+        "path": "/api/v3/tables"
       },
       "expect": {
         "status": 201,
@@ -47,7 +47,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-sheet/invitations"
+        "path": "/api/v3/tables/tbl-sheet/invitations"
       },
       "expect": {
         "status": 201,
@@ -64,7 +64,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v3/invitations/accept",
+        "path": "/api/v3/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-sheet"
@@ -97,7 +97,7 @@
       "actor": "bob",
       "request": {
         "method": "POST",
-        "path": "/v3/invitations/accept",
+        "path": "/api/v3/invitations/accept",
         "body_schema": "AcceptInvitationRequest",
         "body": {
           "token": "invite-token-sheet"
@@ -134,7 +134,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-sheet/requests",
+        "path": "/api/v3/tables/tbl-sheet/requests",
         "body_schema": "CreateRequestRequest",
         "body": {
           "title": "Character sheet",
@@ -263,7 +263,7 @@
       "actor": "alice",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-sheet/requests/req-sheet-1/responses",
+        "path": "/api/v3/tables/tbl-sheet/requests/req-sheet-1/responses",
         "body_schema": "SubmitResponseRequest",
         "body": {
           "content": {
@@ -357,7 +357,7 @@
       "actor": "host",
       "request": {
         "method": "GET",
-        "path": "/v3/tables/tbl-sheet/requests/req-sheet-1"
+        "path": "/api/v3/tables/tbl-sheet/requests/req-sheet-1"
       },
       "expect": {
         "status": 200,
@@ -442,7 +442,7 @@
       "actor": "bob",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-sheet/requests/req-sheet-1/responses",
+        "path": "/api/v3/tables/tbl-sheet/requests/req-sheet-1/responses",
         "body_schema": "SubmitResponseRequest",
         "body": {
           "content": {
@@ -536,7 +536,7 @@
       "actor": "host",
       "request": {
         "method": "GET",
-        "path": "/v3/tables/tbl-sheet/requests/req-sheet-1"
+        "path": "/api/v3/tables/tbl-sheet/requests/req-sheet-1"
       },
       "expect": {
         "status": 200,
@@ -626,7 +626,7 @@
       "actor": "host",
       "request": {
         "method": "GET",
-        "path": "/v3/tables/tbl-sheet/requests/req-sheet-1"
+        "path": "/api/v3/tables/tbl-sheet/requests/req-sheet-1"
       },
       "expect": {
         "status": 200,
@@ -716,7 +716,7 @@
       "actor": "bob",
       "request": {
         "method": "GET",
-        "path": "/v3/tables/tbl-sheet/requests/req-sheet-1"
+        "path": "/api/v3/tables/tbl-sheet/requests/req-sheet-1"
       },
       "expect": {
         "status": 200,
@@ -801,7 +801,7 @@
       "actor": "host",
       "request": {
         "method": "POST",
-        "path": "/v3/tables/tbl-sheet/requests/req-sheet-1/reveal"
+        "path": "/api/v3/tables/tbl-sheet/requests/req-sheet-1/reveal"
       },
       "expect": {
         "status": 200,
@@ -891,7 +891,7 @@
       "actor": "bob",
       "request": {
         "method": "GET",
-        "path": "/v3/tables/tbl-sheet/requests/req-sheet-1"
+        "path": "/api/v3/tables/tbl-sheet/requests/req-sheet-1"
       },
       "expect": {
         "status": 200,
